@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+/app/config.local.php
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite3
+*.log

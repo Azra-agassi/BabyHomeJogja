@@ -1,0 +1,243 @@
+<?php
+declare(strict_types=1);
+/** Semua aksi POST: login ditangani index.php, sisanya di sini. */
+
+$user = current_user();
+if (!$user) {
+    redirect('index.php?page=login');
+}
+$action = $_GET['do'] ?? ($_POST['do'] ?? '');
+$isExport = ($_GET['page'] ?? '') === 'export';
+if (!$isExport) {
+    verify_csrf();
+}
+
+if (in_array($action, ['mode.change', 'receive.list', 'take.quick', 'take.undo', 'take.list', 'photo.save'], true)) {
+    require __DIR__ . '/app/workflow_actions.php';
+    exit;
+}
+
+switch ($action) {
+    // ================= BARANG =================
+    case 'item.save':
+    case 'item.update':
+        $id = (int) input('id');
+        $isUpdate = $action === 'item.update';
+        if ($isUpdate && $user['role'] !== 'admin') {
+            flash('error', 'Hanya admin yang dapat mengubah data barang.');
+            redirect('index.php?page=item&id=' . $id);
+        }
+        $name = input('name');
+        $variant = input('variant');
+        $category = input('category') ?: 'Lainnya';
+        $unit = input('unit') ?: 'pcs';
+        $location = input('location') ?: 'Gudang Utama';
+        $requiresExpiry = isset($_POST['requires_expiry']) ? 1 : 0;
+        $low = (int) input_num('low_stock_threshold', 5);
+        $notes = input('notes');
+        $sku = input('sku');
+
+        if ($name === '') {
+            flash('error', 'Nama barang wajib diisi.');
+            redirect('index.php?page=items');
+        }
+        $pdo = db();
+        try {
+            if ($isUpdate) {
+                $st = $pdo->prepare('UPDATE items SET sku=?, name=?, variant=?, category=?, unit=?, location=?, requires_expiry=?, low_stock_threshold=?, notes=? WHERE id=?');
+                $st->execute([$sku ?: next_sku($name), $name, $variant, $category, $unit, $location, $requiresExpiry, max(0, $low), $notes, $id]);
+                flash('success', 'Data barang <b>' . e($name) . '</b> diperbarui.');
+                redirect('index.php?page=item&id=' . $id);
+            }
+            $st = $pdo->prepare('INSERT INTO items (sku, name, variant, category, unit, location, requires_expiry, low_stock_threshold, notes) VALUES (?,?,?,?,?,?,?,?,?)');
+            $st->execute([$sku ?: next_sku($name), $name, $variant, $category, $unit, $location, $requiresExpiry, max(0, $low), $notes]);
+            $newId = (int) $pdo->lastInsertId();
+            flash('success', 'Barang <b>' . e($name) . '</b> ditambahkan. Lanjutkan dengan mencatat stok masuk.');
+            redirect('index.php?page=in&item=' . $newId);
+        } catch (PDOException $e) {
+            $msg = str_contains($e->getMessage(), 'Duplicate') ? 'Kode barang sudah dipakai. Gunakan kode lain.' : 'Gagal menyimpan barang.';
+            flash('error', $msg);
+            redirect('index.php?page=items');
+        }
+
+    case 'item.toggle':
+        if ($user['role'] !== 'admin') {
+            flash('error', 'Hanya admin yang dapat menonaktifkan barang.');
+            redirect('index.php?page=items');
+        }
+        $id = (int) input('id');
+        db()->prepare('UPDATE items SET is_active = 1 - is_active WHERE id = ?')->execute([$id]);
+        flash('success', 'Status barang diperbarui.');
+        redirect('index.php?page=item&id=' . $id);
+
+    // ================= BARANG MASUK =================
+    case 'in.save':
+        $itemId = (int) input('item_id');
+        $newName = input('new_name');
+        $qty = input_num('qty');
+        $received = parse_date(input('received_at')) ?? date('Y-m-d');
+        $expiryRaw = input('expiry_date');
+        $expiry = parse_date($expiryRaw);
+        $source = input('source') ?: 'Donasi';
+        $note = input('note');
+        $pdo = db();
+
+        if ($newName !== '') {
+            $variant = input('new_variant');
+            $category = input('new_category') ?: 'Lainnya';
+            $unit = input('new_unit') ?: 'pcs';
+            $location = input('new_location') ?: 'Gudang Utama';
+            $st = $pdo->prepare('INSERT INTO items (sku, name, variant, category, unit, location, requires_expiry, low_stock_threshold) VALUES (?,?,?,?,?,?,?,?)');
+            $st->execute([next_sku($newName), $newName, $variant, $category, $unit, $location, $expiry ? 1 : 0, DEFAULT_LOW_STOCK]);
+            $itemId = (int) $pdo->lastInsertId();
+        }
+
+        if ($itemId <= 0) {
+            flash('error', 'Pilih barang terlebih dahulu, atau isi nama barang baru.');
+            redirect('index.php?page=in');
+        }
+        if ($qty <= 0) {
+            flash('error', 'Jumlah masuk harus lebih dari 0.');
+            redirect('index.php?page=in&item=' . $itemId);
+        }
+        if ($expiryRaw !== '' && $expiry === null) {
+            flash('error', 'Format tanggal kedaluwarsa tidak valid.');
+            redirect('index.php?page=in&item=' . $itemId);
+        }
+        if ($expiry !== null && $expiry < $received) {
+            flash('error', 'Tanggal kedaluwarsa tidak boleh lebih awal dari tanggal terima.');
+            redirect('index.php?page=in&item=' . $itemId);
+        }
+        if ($expiry !== null && $expiry < date('Y-m-d')) {
+            flash('info', 'Catatan: barang yang baru dimasukkan sudah melewati tanggal kedaluwarsa. Batch akan ditandai kedaluwarsa.');
+        }
+
+        $st = $pdo->prepare('INSERT INTO batches (item_id, qty_in, qty_remaining, received_at, expiry_date, source, note, created_by) VALUES (?,?,?,?,?,?,?,?)');
+        $st->execute([$itemId, $qty, $qty, $received, $expiry, $source, $note, $user['id']]);
+        $row = stock_summary(['item_id' => $itemId])[0];
+        flash('success', e(trim($row['name'].' '.$row['variant'])).' · '.fmt_num($qty).' '.e($row['unit']).' diterima.');
+        redirect('index.php');
+
+    // ================= BARANG KELUAR =================
+    case 'out.save':
+        $itemId = (int) input('item_id');
+        $need = input_num('qty');
+        $dest = input('dest') ?: 'Pengasuhan';
+        $note = input('note');
+        $q = input('q');
+        $listUrl = 'index.php?page=out' . ($q !== '' ? '&q=' . rawurlencode($q) : '');
+
+        $item = stock_summary(['item_id' => $itemId, 'only_active' => true])[0] ?? null;
+        if (!$item) {
+            flash('error', 'Pilih barang yang masih aktif.');
+            redirect($listUrl);
+        }
+        $itemUrl = $listUrl . '&item=' . $itemId;
+        $anchor = '#barang-' . $itemId;
+        if (!is_finite($need) || $need <= 0 || round($need, 2) !== $need) {
+            flash('error', 'Masukkan jumlah lebih dari 0, dengan maksimal dua angka desimal.');
+            redirect($itemUrl . $anchor);
+        }
+
+        $reviewUrl = $itemUrl . '&need=' . rawurlencode((string) $need) . $anchor;
+        if (input('preview') === '1' || (isset($_POST['preview_qty']) && input_num('preview_qty') !== $need)) {
+            redirect($reviewUrl);
+        }
+        try {
+            commit_out($itemId, $need, $dest, $note, (int) $user['id'], input('stock_version'));
+        } catch (DomainException $error) {
+            flash('error', e($error->getMessage()));
+            redirect($reviewUrl);
+        }
+
+        $item = stock_summary(['item_id' => $itemId])[0];
+        $unit = e($item['unit']);
+        $name = e(trim($item['name'] . ' ' . $item['variant']));
+        $balance = fmt_num((float) $item['usable']);
+        flash('success', "$name · " . fmt_num($need) . " $unit tercatat. Sisa $balance $unit layak pakai.");
+        redirect($listUrl);
+
+    // ================= BATCH =================
+    case 'batch.delete':
+        if ($user['role'] !== 'admin') {
+            flash('error', 'Hanya admin yang dapat menghapus batch.');
+            redirect('index.php?page=items');
+        }
+        $batchId = (int) input('id');
+        $st = db()->prepare('SELECT item_id FROM batches WHERE id = ?');
+        $st->execute([$batchId]);
+        $itemId = (int) ($st->fetchColumn() ?: 0);
+        db()->prepare('DELETE FROM batches WHERE id = ?')->execute([$batchId]);
+        flash('success', 'Batch dihapus.');
+        redirect('index.php?page=item&id=' . $itemId);
+
+    // ================= PENGATURAN =================
+    case 'settings.save':
+        if ($user['role'] !== 'admin') {
+            flash('error', 'Hanya admin yang dapat mengubah pengaturan.');
+            redirect('index.php?page=dashboard');
+        }
+        set_setting('expiry_soon_days', (string) max(1, (int) input_num('expiry_soon_days', 60)));
+        set_setting('org_name', input('org_name') ?: 'Jogja Baby Home');
+        flash('success', 'Pengaturan disimpan.');
+        redirect('index.php?page=settings');
+
+    case 'user.save':
+        if ($user['role'] !== 'admin') {
+            flash('error', 'Hanya admin yang dapat mengelola akun.');
+            redirect('index.php?page=dashboard');
+        }
+        $username = strtolower(input('username'));
+        $name = input('name');
+        $role = input('role') === 'admin' ? 'admin' : 'petugas';
+        $pass = (string) ($_POST['password'] ?? '');
+        if ($username === '' || $name === '' || strlen($pass) < 6) {
+            flash('error', 'Nama, username, dan kata sandi minimal 6 karakter wajib diisi.');
+            redirect('index.php?page=settings');
+        }
+        try {
+            $st = db()->prepare('INSERT INTO users (name, username, password_hash, role) VALUES (?,?,?,?)');
+            $st->execute([$name, $username, password_hash($pass, PASSWORD_DEFAULT), $role]);
+            flash('success', 'Akun <b>' . e($name) . '</b> dibuat.');
+        } catch (PDOException) {
+            flash('error', 'Username sudah dipakai.');
+        }
+        redirect('index.php?page=settings');
+
+    case 'user.delete':
+        if ($user['role'] !== 'admin') {
+            redirect('index.php?page=dashboard');
+        }
+        $id = (int) input('id');
+        if ($id === (int) $user['id']) {
+            flash('error', 'Tidak bisa menghapus akun yang sedang dipakai.');
+            redirect('index.php?page=settings');
+        }
+        db()->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+        flash('success', 'Akun dihapus.');
+        redirect('index.php?page=settings');
+
+    default:
+        if (!$isExport) {
+            http_response_code(400);
+            exit('Aksi tidak dikenal.');
+        }
+}
+
+// ================= EXPORT CSV =================
+if ($isExport) {
+    $rows = stock_summary(['only_active' => true]);
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="stok-babyhome-' . date('Ymd-Hi') . '.csv"');
+    $out = fopen('php://output', 'w');
+    fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8
+    fputcsv($out, ['Kode', 'Nama Barang', 'Varian', 'Kategori', 'Stok', 'Satuan', 'Lokasi', 'Batch', 'Kedaluwarsa Terdekat', 'Status']);
+    foreach ($rows as $r) {
+        fputcsv($out, [
+            $r['sku'], $r['name'], $r['variant'], $r['category'], (float) $r['stock'], $r['unit'],
+            $r['location'], (int) $r['batch_count'], $r['nearest_expiry'], $r['status']['label'],
+        ]);
+    }
+    fclose($out);
+    exit;
+}

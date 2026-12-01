@@ -4,168 +4,118 @@ $page = 'overview';
 $title = 'Ringkasan gudang';
 
 $stats = dashboard_stats();
-$rows = stock_summary(['only_active' => true]);
-$expSoon = setting_int('expiry_soon_days', DEFAULT_EXPIRY_SOON_DAYS);
-$org = setting('org_name', 'Jogja Baby Home');
-
-$start = strtotime(date('Y-m-d'));
-$labels = [];
-for ($i = 0; $i < 7; $i++) {
-    $labels[date('Y-m-d', strtotime("+{$i} days", $start))] = date('d', strtotime("+{$i} days", $start));
-}
-
-$attention = array_slice(array_values(array_filter($rows, fn($r) => in_array($r['status']['key'], ['lewat', 'hampir', 'menipis', 'kosong'], true))), 0, 6);
+$attention = array_slice(array_values(array_filter(
+    stock_summary(['only_active' => true]),
+    fn($item) => in_array($item['status']['key'], ['lewat', 'hampir', 'menipis', 'kosong'], true)
+)), 0, 6);
 $activity = recent_activity(7);
+$expSoon = setting_int('expiry_soon_days', DEFAULT_EXPIRY_SOON_DAYS);
+$weekCounts = [];
+foreach (db()->query("SELECT expiry_date, COUNT(*) c FROM batches WHERE qty_remaining > 0 AND expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) GROUP BY expiry_date") as $batch) {
+    $weekCounts[$batch['expiry_date']] = (int) $batch['c'];
+}
+$chartMax = $weekCounts ? max($weekCounts) : 1;
 
 require __DIR__ . '/../app/layout_top.php';
 ?>
 <div class="page-head">
   <div>
     <h1>Ringkasan gudang</h1>
-    <div class="sub">Selamat datang, <?= e($user['name']) ?>. Berikut ringkasan gudang hari ini.</div>
+    <p class="sub">Pantau stok, tanggal kedaluwarsa, dan aktivitas gudang.</p>
   </div>
   <div class="toolbar">
-    <a class="btn btn-sm" href="<?= e(base_url('index.php?page=export')) ?>"><?= icon('download') ?> Export CSV</a>
-    <a class="btn btn-primary btn-sm" href="<?= e(base_url('index.php?page=in')) ?>"><?= icon('plus') ?> Tambah Barang Masuk</a>
+    <a class="btn" href="<?= e(base_url('index.php?page=export')) ?>"><?= icon('download', 16) ?> Ekspor CSV</a>
+    <a class="btn btn-primary" href="<?= e(base_url('index.php?page=in')) ?>"><?= icon('plus', 16) ?> Terima barang</a>
   </div>
 </div>
 
 <div class="stats">
-  <div class="stat">
-    <div class="label"><?= icon('box') ?> Total Jenis Barang</div>
-    <div class="value"><?= fmt_num($stats['items']) ?></div>
-    <div class="foot"><?= fmt_num($stats['units'], 0) ?> unit tersedia di gudang</div>
-  </div>
-  <div class="stat warn">
-    <div class="label"><?= icon('alert') ?> Stok Menipis</div>
-    <div class="value"><?= fmt_num($stats['low']) ?></div>
-    <div class="foot">Perlu diajukan pengadaan / donasi</div>
-  </div>
-  <div class="stat danger">
-    <div class="label"><?= icon('clock') ?> Kedaluwarsa</div>
-    <div class="value"><?= fmt_num($stats['expiring'] + $stats['expired']) ?></div>
-    <div class="foot"><?= fmt_num($stats['expiring']) ?> hampir - <?= fmt_num($stats['expired']) ?> lewat</div>
-  </div>
-  <div class="stat">
-    <div class="label"><?= icon('out') ?> Keluar Hari Ini</div>
-    <div class="value"><?= fmt_num($stats['out_today']) ?></div>
-    <div class="foot">Masuk hari ini: <?= fmt_num($stats['in_today']) ?> unit</div>
-  </div>
+  <?php foreach ([
+    ['Jenis barang', 'box', $stats['items'], fmt_num($stats['units'], 0) . ' unit tercatat', ''],
+    ['Stok menipis', 'alert', $stats['low'], 'Perlu diajukan pengadaan atau donasi', 'warn'],
+    ['Kedaluwarsa', 'clock', $stats['expiring'] + $stats['expired'], $stats['expiring'] . ' mendekati · ' . $stats['expired'] . ' lewat', 'danger'],
+    ['Keluar hari ini', 'out', $stats['out_today'], fmt_num($stats['in_today']) . ' unit masuk hari ini', ''],
+  ] as [$label, $symbol, $value, $caption, $tone]): ?>
+    <div class="stat <?= e($tone) ?>">
+      <div class="label"><?= icon($symbol, 17) ?> <?= e($label) ?></div>
+      <div class="value"><?= fmt_num($value) ?></div>
+      <div class="foot"><?= e($caption) ?></div>
+    </div>
+  <?php endforeach; ?>
 </div>
 
-<div class="two-col">
-  <div class="card">
+<div class="overview-panels">
+  <section class="card">
     <div class="card-head">
-      <div>
-        <h2>Perlu Diperhatikan</h2>
-        <div class="hint">Barang yang harus diprioritaskan diambil atau diajukan</div>
-      </div>
-      <a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=expiry')) ?>">Lihat semua <?= icon('arrow') ?></a>
+      <div><h2>Kedaluwarsa 7 Hari ke Depan</h2><p class="hint">Jumlah kiriman dengan stok tersisa per tanggal.</p></div>
+      <span class="pill-tag">Batas waspada <?= $expSoon ?> hari</span>
     </div>
-    <?php if (!$attention): ?>
-      <div class="empty"><div class="big">OK</div>Semua stok dalam kondisi aman.</div>
-    <?php else: ?>
+    <div class="card-body">
+      <div class="expiry-chart">
+        <?php for ($i = 0; $i < 7; $i++):
+          $date = date('Y-m-d', strtotime("+$i days"));
+          $count = $weekCounts[$date] ?? 0;
+          $height = $count ? max(6, round(100 * $count / $chartMax)) : 2;
+        ?>
+          <div class="expiry-day" title="<?= e(fmt_date($date)) ?> · <?= $count ?> kiriman">
+            <div class="chart-track" aria-hidden="true"><div class="chart-bar <?= $count ? '' : 'is-zero' ?>" style="--bar-height:<?= $height ?>%"></div></div>
+            <small><?= e(date('d/m', strtotime($date))) ?></small>
+            <div class="chart-value"><?= $count ?></div>
+          </div>
+        <?php endfor; ?>
+      </div>
+      <?php if (!$weekCounts): ?><p class="chart-empty-note">Tidak ada stok yang kedaluwarsa dalam 7 hari ke depan.</p><?php endif; ?>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Perlu diperiksa</h2>
+      <a class="btn btn-sm btn-ghost" href="?page=expiry">Lihat semua <?= icon('arrow', 15) ?></a>
+    </div>
+    <?php if (!$attention): ?><p class="card-body pick-muted">Semua stok dalam kondisi aman.</p><?php endif; ?>
+    <div class="home-list">
+      <?php foreach ($attention as $item): ?>
+        <a class="home-row" href="<?= e(base_url('index.php?page=item&id=' . (int) $item['id'])) ?>">
+          <span class="compact-icon <?= e($item['status']['tone']) ?>"><?= icon('box', 17) ?></span>
+          <span class="home-row-text">
+            <strong><?= e($item['name']) ?></strong>
+            <small><?= e($item['location']) ?> · <?= fmt_num($item['stock']) ?> <?= e($item['unit']) ?>
+              <?php if ($item['nearest_expiry']): ?> · Kedaluwarsa <?= e(fmt_date($item['nearest_expiry'])) ?><?php endif; ?>
+            </small>
+            <span class="badge <?= e($item['status']['tone']) ?>"><?= e($item['status']['label']) ?></span>
+          </span>
+          <?= icon('arrow', 16) ?>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </section>
+</div>
+
+<section class="card overview-activity">
+  <div class="card-head">
+    <h2>Aktivitas Terbaru</h2>
+    <a class="btn btn-sm btn-ghost" href="?page=history">Lihat riwayat <?= icon('arrow', 15) ?></a>
+  </div>
+  <?php if (!$activity): ?>
+    <p class="card-body pick-muted">Belum ada aktivitas.</p>
+  <?php else: ?>
     <div class="table-wrap">
       <table>
-        <thead>
-          <tr>
-            <th>Barang</th>
-            <th class="right">Stok</th>
-            <th>Kedaluwarsa</th>
-            <th>Status</th>
-          </tr>
-        </thead>
+        <thead><tr><th>Barang</th><th>Jenis</th><th>Jumlah</th><th>Sumber atau tujuan</th><th>Waktu</th></tr></thead>
         <tbody>
-        <?php foreach ($attention as $r): ?>
-          <tr onclick="location.href='<?= e(base_url('index.php?page=item&id=' . $r['id'])) ?>'" style="cursor:pointer">
-            <td>
-              <div class="cell-item">
-                <span class="thumb"><?= icon('baby', 17) ?></span>
-                <div>
-                  <b><?= e($r['name']) ?></b>
-                  <small><?= e($r['location']) ?> - <?= e($r['sku']) ?></small>
-                </div>
-              </div>
-            </td>
-            <td class="right num"><?= fmt_num($r['stock']) ?> <span style="color:var(--muted-2);font-weight:400"><?= e($r['unit']) ?></span></td>
-            <td style="white-space:nowrap">
-              <?php if ($r['nearest_expiry']): ?>
-                <?= e(fmt_date($r['nearest_expiry'])) ?>
-                <div style="font-size:11.5px;color:var(--muted-2)"><?= e(expiry_label($r['nearest_expiry'])) ?></div>
-              <?php else: ?>
-                <span style="color:var(--muted-2)">-</span>
-              <?php endif; ?>
-            </td>
-            <td><span class="badge <?= e($r['status']['tone']) ?>"><?= e($r['status']['label']) ?></span></td>
-          </tr>
-        <?php endforeach; ?>
+          <?php foreach ($activity as $entry): $received = $entry['kind'] === 'in'; ?>
+            <tr>
+              <td><div class="cell-item"><span class="thumb"><?= icon('box', 17) ?></span><div><b><?= e($entry['name']) ?></b><small><?= e($entry['variant']) ?></small></div></div></td>
+              <td><span class="badge <?= $received ? 'ok' : 'muted' ?>"><?= $received ? 'Masuk' : 'Keluar' ?></span></td>
+              <td class="num activity-<?= $received ? 'in' : 'out' ?>"><?= $received ? '+' : '−' ?><?= fmt_num((float) $entry['qty']) ?> <?= e($entry['unit']) ?></td>
+              <td><?= e($entry['info']) ?></td>
+              <td><?= e(fmt_datetime($entry['at'])) ?></td>
+            </tr>
+          <?php endforeach; ?>
         </tbody>
       </table>
     </div>
-    <?php endif; ?>
-  </div>
-
-  <div class="card">
-    <div class="card-head">
-      <div>
-        <h2>Aktivitas Terbaru</h2>
-        <div class="hint">Arus barang masuk dan keluar</div>
-      </div>
-    </div>
-    <div class="card-body" style="display:flex;flex-direction:column;gap:2px">
-      <?php if (!$activity): ?>
-        <div class="empty">Belum ada aktivitas.</div>
-      <?php endif; ?>
-      <?php foreach ($activity as $a): ?>
-        <div class="plan-row">
-          <span class="step" style="<?= $a['kind'] === 'in' ? 'color:#7ee2a4;border-color:rgba(34,197,94,.4)' : 'color:#f7c56e;border-color:rgba(245,180,64,.4)' ?>">
-            <?= $a['kind'] === 'in' ? '+' : '−' ?>
-          </span>
-          <div class="grow">
-            <b><?= e($a['name']) ?><?= $a['variant'] ? ' - ' . e($a['variant']) : '' ?></b>
-            <small><?= $a['kind'] === 'in' ? 'Masuk dari ' : 'Keluar ke ' ?><?= e($a['info']) ?> - <?= e(fmt_datetime($a['at'])) ?></small>
-          </div>
-          <span class="plan-qty" style="<?= $a['kind'] === 'in' ? '' : 'color:#f7c56e' ?>">
-            <?= $a['kind'] === 'in' ? '+' : '−' ?><?= fmt_num((float) $a['qty']) ?> <?= e($a['unit']) ?>
-          </span>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-</div>
-
-<div class="card">
-  <div class="card-head">
-    <div>
-      <h2>Kedaluwarsa 7 Hari ke Depan</h2>
-      <div class="hint">Kelompok stok yang tanggal kedaluwarsanya jatuh pada tiap hari</div>
-    </div>
-    <span class="pill-tag">Batas waspada: <?= $expSoon ?> hari</span>
-  </div>
-  <div class="card-body">
-    <?php
-    $weekCounts = [];
-    foreach (db()->query("SELECT expiry_date, COUNT(*) c FROM batches WHERE qty_remaining > 0 AND expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) GROUP BY expiry_date") as $b) {
-        $weekCounts[$b['expiry_date']] = (int) $b['c'];
-    }
-    $weekTotal = array_sum($weekCounts);
-    ?>
-    <?php if ($weekTotal === 0): ?>
-      <div class="empty" style="padding:26px 10px">Tidak ada stok yang kedaluwarsa dalam 7 hari ke depan.</div>
-    <?php else: ?>
-    <?php $max = max($weekCounts); ?>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:10px">
-      <?php foreach ($labels as $date => $day): $c = $weekCounts[$date] ?? 0; ?>
-        <div title="<?= e(fmt_date($date)) ?>">
-          <div style="height:60px;display:flex;align-items:flex-end">
-            <div style="width:100%;height:<?= $c ? 20 + (int) (($c / $max) * 40) : 8 ?>px;border-radius:8px 8px 4px 4px;background:<?= $c ? 'linear-gradient(180deg,#f7c56e,rgba(245,180,64,.15))' : 'rgba(139,163,160,.10)' ?>"></div>
-          </div>
-          <div style="text-align:center;font-size:11px;color:var(--muted-2);margin-top:7px"><?= e($day) ?></div>
-          <div style="text-align:center;font-size:11.5px;font-weight:600;color:<?= $c ? '#f7c56e' : 'var(--muted-2)' ?>"><?= $c ? $c . ' batch' : '-' ?></div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
-  </div>
-</div>
+  <?php endif; ?>
+</section>
 <?php require __DIR__ . '/../app/layout_bottom.php'; ?>

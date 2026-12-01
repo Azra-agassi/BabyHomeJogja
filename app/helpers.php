@@ -18,7 +18,18 @@ function base_url(string $path = ''): string
     if ($base === '' || $base === '.') {
         $base = '';
     }
+    if (defined('PRACTICE_REQUEST') && preg_match('/^index\.php(?=[?#]|$)/', $path)) {
+        $path = 'training.php' . substr($path, strlen('index.php'));
+    }
     return $base . '/' . ltrim($path, '/');
+}
+
+/** Version local styles and scripts so a browser reload uses the matching code. */
+function versioned_asset_url(string $filename): string
+{
+    $path = 'assets/' . $filename;
+    $version = hash_file('sha256', __DIR__ . '/../' . $path);
+    return base_url($path . '?v=' . substr($version, 0, 12));
 }
 
 function redirect(string $path): never
@@ -56,7 +67,7 @@ function verify_csrf(): void
 {
     $sent = $_POST['csrf'] ?? '';
     if (!is_string($sent) || !hash_equals($_SESSION['csrf'] ?? '', $sent)) {
-        http_response_code(419);
+        http_response_code(403);
         exit('Sesi kedaluwarsa. Muat ulang halaman lalu coba lagi.');
     }
 }

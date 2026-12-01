@@ -16,7 +16,7 @@ function current_user(): ?array
     if (!$id) {
         return $cache = null;
     }
-    $st = db()->prepare('SELECT id, name, username, role FROM users WHERE id = ?');
+    $st = db()->prepare('SELECT id, name, username, role, tutorial_prompt_choice FROM users WHERE id = ?');
     $st->execute([$id]);
     return $cache = $st->fetch() ?: null;
 }

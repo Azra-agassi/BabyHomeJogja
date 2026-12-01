@@ -143,12 +143,12 @@ require __DIR__ . '/../app/layout_top.php';
       <?php if (!$history): ?><div class="empty">Belum ada pengeluaran.</div><?php endif; ?>
       <?php foreach ($history as $h): ?>
         <div class="plan-row">
-          <span class="step" style="color:#f7c56e;border-color:rgba(245,180,64,.4)">−</span>
+          <span class="step" style="color:var(--warn);border-color:var(--line)">−</span>
           <div class="grow">
             <b><?= e($h['dest']) ?></b>
             <small><?= e(fmt_datetime($h['created_at'])) ?><?= $h['by_name'] ? ' - ' . e($h['by_name']) : '' ?><?= $h['note'] ? ' - ' . e($h['note']) : '' ?></small>
           </div>
-          <span class="plan-qty" style="color:#f7c56e"><?= !empty($h['reversed_at']) ? 'Dibatalkan · ' : '' ?><?= fmt_num((float) $h['qty']) ?></span>
+          <span class="plan-qty" style="color:var(--warn)"><?= !empty($h['reversed_at']) ? 'Dibatalkan · ' : '' ?><?= fmt_num((float) $h['qty']) ?></span>
         </div>
       <?php endforeach; ?>
     </div>
@@ -172,7 +172,7 @@ require __DIR__ . '/../app/layout_top.php';
       <div class="field"><label>Varian</label><input type="text" name="variant" value="<?= e($item['variant']) ?>"></div>
       <div class="field"><label>Kategori</label>
         <select name="category">
-          <?php foreach (['Susu Formula', 'Pampers', 'Makanan Bayi', 'Sabun & Perawatan', 'Alat Kesehatan', 'Lainnya'] as $c): ?>
+          <?php foreach (category_choices() as $c): ?>
             <option <?= $item['category'] === $c ? 'selected' : '' ?>><?= e($c) ?></option>
           <?php endforeach; ?>
         </select>
@@ -184,13 +184,20 @@ require __DIR__ . '/../app/layout_top.php';
           <?php endforeach; ?>
         </select>
       </div>
-      <div class="field"><label>Lokasi</label><input type="text" name="location" value="<?= e($item['location']) ?>"></div>
+      <div class="field">
+        <label for="item-location">Lokasi rak</label>
+        <input id="item-location" type="text" name="location" maxlength="60" list="item-racks" value="<?= e($item['location']) ?>" placeholder="Contoh: Rak 1">
+        <datalist id="item-racks">
+          <?php foreach (locations_list() as $rack): ?><option value="<?= e($rack) ?>"><?php endforeach; ?>
+        </datalist>
+        <p class="pick-muted">Pilih rak yang sudah ada atau ketik nama rak baru.</p>
+      </div>
       <div class="field"><label>Kode barang</label><input type="text" name="sku" value="<?= e($item['sku']) ?>"></div>
       <div class="field"><label>Batas stok menipis</label><input type="number" name="low_stock_threshold" min="0" value="<?= (int) $item['low_stock_threshold'] ?>"></div>
       <div class="field"><label>Catatan</label><input type="text" name="notes" value="<?= e($item['notes']) ?>"></div>
       <div class="field span-2">
         <label style="display:flex;gap:9px;align-items:center;color:var(--text);font-size:13px">
-          <input type="checkbox" name="requires_expiry" <?= $item['requires_expiry'] ? 'checked' : '' ?> style="width:16px;height:16px;accent-color:var(--green)">
+          <input type="checkbox" name="requires_expiry" <?= $item['requires_expiry'] ? 'checked' : '' ?> style="width:16px;height:16px;accent-color:var(--brand)">
           Wajib mencantumkan tanggal kedaluwarsa
         </label>
       </div>

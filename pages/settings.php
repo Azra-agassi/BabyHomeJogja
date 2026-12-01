@@ -21,6 +21,19 @@ require __DIR__ . '/../app/layout_top.php';
   </div>
 </div>
 
+<?php if (!defined('PRACTICE_REQUEST')): ?>
+<section class="card card-body tutorial-settings">
+  <div>
+    <h2>Tutorial Babyhome</h2>
+    <p class="sub">Mulai sesi latihan baru dengan data contoh.</p>
+  </div>
+  <form method="post" action="<?= e(base_url('index.php?do=practice.start')) ?>">
+    <?= csrf_field() ?>
+    <button class="btn btn-primary" type="submit"><?= icon('help', 17) ?> Putar ulang tutorial</button>
+  </form>
+</section>
+<?php endif; ?>
+
 <div class="two-col">
   <div class="card">
     <div class="card-head"><div><h2>Preferensi Gudang</h2><div class="hint">Berlaku untuk semua pengguna.</div></div></div>
@@ -37,7 +50,7 @@ require __DIR__ . '/../app/layout_top.php';
         </div>
         <div class="field span-2">
           <div style="border-radius:10px;border:1px dashed var(--line);padding:12px;font-size:12.5px;color:var(--muted);line-height:1.7">
-            Stok dengan tanggal kedaluwarsa dalam rentang ini akan ditandai <b style="color:#f7c56e">hampir kedaluwarsa</b>.
+            Stok dengan tanggal kedaluwarsa dalam rentang ini akan ditandai <b style="color:var(--warn)">hampir kedaluwarsa</b>.
             Saat barang keluar, sistem tetap memilih tanggal kedaluwarsa paling awal terlepas dari batas ini.
           </div>
         </div>
@@ -53,7 +66,7 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="card-body" style="display:flex;flex-direction:column;gap:2px">
       <?php foreach ($users as $u): ?>
         <div class="plan-row">
-          <span class="step" style="color:var(--green);border-color:rgba(34,197,94,.4)"><?= e(strtoupper(substr($u['name'], 0, 1))) ?></span>
+          <span class="step" style="color:var(--brand);border-color:var(--line)"><?= e(strtoupper(substr($u['name'], 0, 1))) ?></span>
           <div class="grow">
             <b><?= e($u['name']) ?></b>
             <small>@<?= e($u['username']) ?> - <?= e(ucfirst($u['role'])) ?></small>
@@ -80,7 +93,15 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="form-grid">
       <div class="field"><label>Nama lengkap <span class="req">*</span></label><input type="text" name="name" required></div>
       <div class="field"><label>Username <span class="req">*</span></label><input type="text" name="username" required placeholder="tanpa spasi"></div>
-      <div class="field"><label>Kata sandi <span class="req">*</span></label><input type="password" name="password" required minlength="6" placeholder="minimal 6 karakter"></div>
+      <div class="field">
+        <label for="new-account-password">Kata sandi <span class="req">*</span></label>
+        <div class="password-field">
+          <input id="new-account-password" type="password" name="password" autocomplete="new-password"
+                 required minlength="6" placeholder="minimal 6 karakter">
+          <button class="btn" type="button" data-password-toggle aria-controls="new-account-password"
+                  aria-label="Lihat kata sandi" hidden>Lihat</button>
+        </div>
+      </div>
       <div class="field"><label>Peran</label>
         <select name="role">
           <option value="petugas">Petugas</option>

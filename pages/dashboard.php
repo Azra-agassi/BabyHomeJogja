@@ -1,20 +1,69 @@
 <?php
+declare(strict_types=1);
 $page = 'dashboard';
 $title = 'Beranda';
 $activity = recent_activity(3);
-$alerts = array_filter(stock_summary(['only_active' => true]), fn($r) => $r['status']['key'] !== 'aman');
+$alerts = array_slice(array_values(array_filter(
+    stock_summary(['only_active' => true]),
+    fn($item) => $item['status']['key'] !== 'aman'
+)), 0, 3);
 require __DIR__ . '/../app/layout_top.php';
 ?>
-<div class="page-head"><h1>Gudang Baby Home</h1></div>
-<div class="daily-actions">
-<?php foreach (['in' => ['Terima barang','in'], 'out' => ['Ambil barang','out'], 'check' => ['Cek stok','search']] as $route => [$label,$symbol]): ?>
-<a class="card daily-action" href="?page=<?= $route ?>"><?= icon($symbol,26) ?><?= $label ?></a>
-<?php endforeach; ?>
+<div class="page-head home-heading">
+  <div>
+    <small>Gudang Baby Home</small>
+    <h1>Halo, <?= e($user['name']) ?>!</h1>
+    <p class="sub">Apa yang ingin dicatat hari ini?</p>
+  </div>
 </div>
-<section class="card card-body daily-list"><h2>Catatan terakhir</h2>
-<?php if (!$activity): ?><p>Belum ada pencatatan.</p><?php endif; ?>
-<?php foreach ($activity as $r): ?><p><b><?= e($r['name'].' '.$r['variant']) ?></b><br><?= fmt_num((float)$r['qty']) ?> <?= e($r['unit']) ?> <?= $r['kind']==='in'?'diterima':'diambil' ?> · <?= e(fmt_date(substr($r['at'],0,10))) ?></p><?php endforeach; ?>
-<?php if ($mode === 'advanced'): ?><a href="?page=history">Lihat riwayat →</a><?php endif; ?></section>
-<?php if ($alerts): ?><section class="card card-body daily-list"><h2>Perlu diperiksa</h2>
-<?php foreach (array_slice($alerts,0,3) as $r): ?><a href="<?= e(base_url($mode === 'easy' ? 'index.php?page=out&q=' . rawurlencode($r['sku']) : 'index.php?page=item&id=' . (int) $r['id'])) ?>"><?= e($r['name'].' '.$r['variant']) ?> · <?= e($r['status']['label']) ?> · <?= fmt_num((float)$r['usable']) ?> <?= e($r['unit']) ?> layak pakai →</a><?php endforeach; ?></section><?php endif; ?>
+<div class="daily-actions">
+  <?php foreach ([
+    'in' => ['Terima barang', 'in', 'Catat barang yang baru datang.'],
+    'out' => ['Ambil barang', 'out', 'Kurangi stok dari rak yang sesuai.'],
+    'check' => ['Cek stok', 'search', 'Lihat sisa barang dan lokasinya.'],
+  ] as $route => [$label, $symbol, $description]): ?>
+    <a class="card daily-action" data-route="<?= $route ?>" href="<?= e(base_url('index.php?page=' . $route)) ?>">
+      <span class="daily-action-icon"><?= icon($symbol, 23) ?></span>
+      <span class="daily-action-title"><?= e($label) ?></span>
+      <small><?= e($description) ?></small>
+      <span class="daily-action-arrow"><?= icon('arrow', 19) ?></span>
+    </a>
+  <?php endforeach; ?>
+</div>
+
+<div class="home-panels">
+  <section class="card">
+    <div class="card-head"><h2><?= icon('alert', 18) ?> Perlu diperiksa</h2></div>
+    <?php if (!$alerts): ?><p class="card-body pick-muted">Belum ada stok yang perlu diperiksa.</p><?php endif; ?>
+    <div class="home-list">
+      <?php foreach ($alerts as $item): ?>
+        <a class="home-row" href="<?= e(base_url($mode === 'easy' ? 'index.php?page=out&q=' . rawurlencode($item['sku']) : 'index.php?page=item&id=' . (int) $item['id'])) ?>">
+          <span class="compact-icon <?= e($item['status']['tone']) ?>"><?= icon('box', 17) ?></span>
+          <span class="home-row-text">
+            <strong><?= e(trim($item['name'] . ' ' . $item['variant'])) ?></strong>
+            <small><?= e($item['location']) ?> · <?= fmt_num((float) $item['usable']) ?> <?= e($item['unit']) ?> layak pakai</small>
+            <span class="badge <?= e($item['status']['tone']) ?>"><?= e($item['status']['label']) ?></span>
+          </span>
+          <?= icon('arrow', 17) ?>
+        </a>
+      <?php endforeach; ?>
+    </div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2><?= icon('clock', 18) ?> Catatan terakhir</h2></div>
+    <?php if (!$activity): ?><p class="card-body pick-muted">Belum ada pencatatan.</p><?php endif; ?>
+    <ul class="home-list">
+      <?php foreach ($activity as $entry): $received = $entry['kind'] === 'in'; ?>
+        <li class="home-row">
+          <span class="compact-icon"><?= icon($received ? 'in' : 'out', 17) ?></span>
+          <div class="home-row-text">
+            <strong><?= e(trim($entry['name'] . ' ' . $entry['variant'])) ?></strong>
+            <small><?= fmt_num((float) $entry['qty']) ?> <?= e($entry['unit']) ?> <?= $received ? 'diterima' : 'diambil' ?> · <?= e(fmt_date(substr($entry['at'], 0, 10))) ?></small>
+          </div>
+        </li>
+      <?php endforeach; ?>
+    </ul>
+    <?php if ($mode === 'advanced'): ?><a class="home-panel-link" href="?page=history">Lihat riwayat →</a><?php endif; ?>
+  </section>
+</div>
 <?php require __DIR__ . '/../app/layout_bottom.php'; ?>

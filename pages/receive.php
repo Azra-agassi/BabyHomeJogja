@@ -7,87 +7,112 @@ $photos = item_photo_ids(array_column($items, 'id'));
 $draft = $_SESSION['receive.list.draft'] ?? [];
 unset($_SESSION['receive.list.draft']);
 $preselect = input('item', '', $_GET);
+$today = date('Y-m-d');
 $rows = ($draft['rows'] ?? []) ?: [['item' => $preselect]];
 
-$renderRow = function ($index, $row) use ($items, $photos, $draft) {
+$renderRow = function ($index, $row) use ($items, $photos, $draft, $mode, $today) {
     $row = is_array($row) ? $row : [];
     $value = fn($key, $default = '') => input($key, $default, $row);
     $field = fn($key) => 'rows[' . $index . '][' . $key . ']';
-    $new = $value('item') === 'new';
     $undated = $value('undated') === '1';
     $chosen = (int) $value('item');
     ?>
-    <fieldset class="card work-row" data-receive-row>
-      <legend>Barang <span data-row-number><?= is_int($index) ? $index + 1 : '' ?></span></legend>
-      <?php if (($draft['row'] ?? null) === $index): ?><p class="work-error"><?= e($draft['error']) ?></p><?php endif; ?>
-      <div class="field">
-        <label data-receive-fallback>Barang
-          <select data-receive-item name="<?= $field('item') ?>" required>
-            <option value="">Pilih barang</option>
-            <option value="new" <?= $new ? 'selected' : '' ?>>Barang baru</option>
-            <?php foreach ($items as $item): $id = (int) $item['id']; ?>
-              <option value="<?= $id ?>" <?= $chosen === $id ? 'selected' : '' ?>
-                data-name="<?= e($item['name']) ?>" data-details="<?= e(implode(' · ', array_filter([$item['variant'], $item['unit']]))) ?>"
-                data-photo="<?= isset($photos[$id]) ? e(base_url('index.php?page=photo&id=' . $id)) : '' ?>">
-                <?= e(trim($item['name'] . ' ' . $item['variant'])) ?> · <?= e($item['unit']) ?>
-              </option>
-            <?php endforeach; ?>
-          </select>
-        </label>
-        <div class="receive-picker" data-receive-picker hidden>
-          <div class="receive-picker-search" data-receive-search-panel>
-            <label>Cari barang <input type="search" data-item-search autocomplete="off" placeholder="Contoh: Pampers atau SGM 400 g"></label>
-            <p class="receive-search-status" data-receive-status role="status"></p>
-            <ul class="receive-results" data-receive-results aria-label="Hasil pencarian barang"></ul>
-            <button class="btn" type="button" data-receive-new><?= icon('plus', 16) ?> Barang baru</button>
-          </div>
-          <div class="receive-selection" data-receive-selection hidden>
-            <div class="receive-item-label" data-receive-choice></div>
-            <button class="btn btn-ghost" type="button" data-receive-change>Ganti</button>
-          </div>
+    <fieldset class="card work-row receive-row" aria-labelledby="receive-row-<?= e((string) $index) ?>" data-receive-row>
+      <div class="receive-card-head">
+        <h2 id="receive-row-<?= e((string) $index) ?>">Barang <span data-row-number><?= is_int($index) ? $index + 1 : '' ?></span></h2>
+        <div class="receive-date-corner">
+          <label for="received-date-<?= e((string) $index) ?>">Tanggal terima</label>
+          <input id="received-date-<?= e((string) $index) ?>" type="date" name="<?= $field('received_at') ?>" data-received-date required
+                 value="<?= e($value('received_at', ($draft['received_at'] ?? '') ?: $today)) ?>">
         </div>
       </div>
-      <div class="work-grid" data-new-item>
-        <div class="field"><label>Nama barang baru <input name="<?= $field('name') ?>" maxlength="120" value="<?= e($value('name')) ?>"></label></div>
-        <div class="field"><label>Varian atau ukuran <input name="<?= $field('variant') ?>" maxlength="80" value="<?= e($value('variant')) ?>" placeholder="Contoh: 1+ · 400 g"></label></div>
-        <div class="field"><label>Satuan
-          <select name="<?= $field('unit') ?>">
-            <?php foreach (['pcs','kaleng','pak','botol','kotak','sachet','kg','liter'] as $unit): ?>
-              <option <?= $value('unit', 'pcs') === $unit ? 'selected' : '' ?>><?= e($unit) ?></option>
-            <?php endforeach; ?>
-          </select></label></div>
-        <div class="field"><label>Rak <span class="pick-muted">(opsional)</span><input name="<?= $field('location') ?>" maxlength="60" value="<?= e($value('location')) ?>" list="receive-racks"></label></div>
-      </div>
-      <div class="work-grid">
-        <div class="field"><label>Jumlah <input name="<?= $field('qty') ?>" inputmode="decimal" value="<?= e($value('qty')) ?>" placeholder="0" required></label></div>
-        <div class="field"><label>Tanggal kedaluwarsa <input type="date" name="<?= $field('expiry') ?>" data-expiry value="<?= e($value('expiry')) ?>"></label>
-          <label class="work-check"><input type="checkbox" name="<?= $field('undated') ?>" value="1" data-undated <?= $undated ? 'checked' : '' ?>> Tanpa tanggal kedaluwarsa</label>
+      <div class="receive-card-body">
+        <?php if (($draft['row'] ?? null) === $index): ?><p class="work-error"><?= e($draft['error']) ?></p><?php endif; ?>
+        <div class="receive-main-fields">
+          <div class="field">
+            <?php $pickerField = $field('item'); require __DIR__ . '/../app/item_picker.php'; ?>
+          </div>
+          <div class="work-grid receive-stock-fields">
+            <div class="field"><label>Jumlah <input name="<?= $field('qty') ?>" inputmode="decimal" value="<?= e($value('qty')) ?>" placeholder="0" required></label></div>
+            <div class="field">
+              <label>Tanggal kedaluwarsa <input type="date" name="<?= $field('expiry') ?>" data-expiry value="<?= e($value('expiry')) ?>"></label>
+              <label class="work-check"><input type="checkbox" name="<?= $field('undated') ?>" value="1" data-undated <?= $undated ? 'checked' : '' ?>> Tanpa tanggal kedaluwarsa</label>
+            </div>
+          </div>
         </div>
-      </div>
-      <details <?= $value('source') !== '' ? 'open' : '' ?>><summary>Sumber berbeda</summary>
-        <div class="field"><label>Sumber untuk baris ini <input name="<?= $field('source') ?>" maxlength="80" value="<?= e($value('source')) ?>" placeholder="Sama dengan sumber daftar"></label></div>
-      </details>
-      <div class="work-actions">
-        <button class="btn" type="button" data-copy-receive>Tambah tanggal lain</button>
-        <button class="btn btn-ghost" type="button" data-remove-row>Hapus baris</button>
+        <div class="receive-card-actions">
+          <button class="btn btn-ghost receive-source-toggle" type="button" data-receive-source-toggle hidden
+                  aria-controls="receive-source-<?= e((string) $index) ?>" aria-expanded="false"><span class="receive-source-indicator" aria-hidden="true"></span>Sumber berbeda (opsional)</button>
+          <button class="btn" type="button" data-copy-receive><?= icon('plus', 15) ?> Tambah tanggal lain</button>
+          <button class="btn btn-ghost receive-photo-toggle" type="button" data-receive-photo-toggle hidden
+                  aria-controls="receive-photos-<?= e((string) $index) ?>" aria-expanded="false"><?= icon('camera', 16) ?> <span data-receive-photo-label>Tambah foto (opsional)</span></button>
+          <button class="btn btn-ghost receive-remove" type="button" data-remove-row><?= icon('trash', 15) ?> Hapus baris</button>
+        </div>
+        <div class="field receive-source-panel" id="receive-source-<?= e((string) $index) ?>" data-receive-source-panel>
+          <label>Sumber untuk baris ini (opsional) <input name="<?= $field('source') ?>" maxlength="80" value="<?= e($value('source')) ?>" placeholder="Contoh: Pembelian"></label>
+          <p class="pick-muted">Isi hanya jika sumber barang ini berbeda dari sumber daftar di atas.</p>
+        </div>
+        <?php if ($mode === 'advanced'): ?>
+          <details class="receive-source-panel receive-note" <?= $value('note') !== '' ? 'open' : '' ?>>
+            <summary>Catatan penerimaan (opsional)</summary>
+            <div class="field">
+              <label for="receive-note-<?= e((string) $index) ?>">Catatan untuk baris ini</label>
+              <textarea id="receive-note-<?= e((string) $index) ?>" name="<?= $field('note') ?>" maxlength="255"
+                        placeholder="Contoh: nomor surat atau kondisi kemasan"><?= e($value('note')) ?></textarea>
+            </div>
+          </details>
+        <?php endif; ?>
+        <input type="hidden" name="<?= $field('photos') ?>" data-receive-photo-values value="<?= e($value('photos', '[]')) ?>">
+        <div class="receive-photo-panel" id="receive-photos-<?= e((string) $index) ?>" data-receive-photo-panel hidden>
+          <p class="pick-muted" data-receive-photo-count aria-live="polite"></p>
+          <div class="unit-photo-grid" data-receive-photo-grid></div>
+          <button class="btn btn-ghost" type="button" data-receive-photo-more hidden>Tampilkan satuan berikutnya</button>
+        </div>
       </div>
     </fieldset>
     <?php
 };
 require __DIR__ . '/../app/layout_top.php';
 ?>
-<div class="page-head"><h1>Terima barang</h1></div>
-<form class="work-flow" method="post" action="<?= e(base_url('index.php?do=receive.list')) ?>" data-receive data-once>
+<div class="page-head">
+  <div><h1>Terima barang</h1><p class="sub">Tambahkan barang yang datang, lalu simpan daftarnya.</p></div>
+  <?php if ($mode === 'advanced'): ?>
+    <a class="btn" href="<?= e(base_url('index.php?page=items&new=1')) ?>"><?= icon('plus', 16) ?> Barang Baru</a>
+  <?php endif; ?>
+</div>
+<form class="work-flow receive-work" method="post" action="<?= e(base_url('index.php?do=receive.list')) ?>" data-receive data-photo-stage="<?= e(base_url('index.php?do=photo.draft.save')) ?>"
+      data-photo-preview-url="<?= e(base_url('index.php?page=receipt-photo-draft')) ?>" data-receive-timezone="<?= e(APP_TIMEZONE) ?>" data-once>
   <?= csrf_field() ?>
   <input type="hidden" name="operation" value="<?= operation_token() ?>">
-  <div class="card card-body field"><label for="list-source">Sumber barang untuk daftar ini</label>
-    <input id="list-source" name="source" maxlength="80" list="receive-sources" value="<?= e($draft['source'] ?? '') ?>" placeholder="Contoh: Donasi Bu Rani">
-    <datalist id="receive-sources"><option value="Donasi"><option value="Pembelian"><option value="Lainnya"></datalist>
-    <datalist id="receive-racks"><?php foreach (locations_list() as $rack): ?><option value="<?= e($rack) ?>"><?php endforeach; ?></datalist>
+  <div class="card card-body receive-source">
+    <div class="field">
+      <label for="list-source">Sumber barang untuk daftar ini</label>
+      <p class="pick-muted">Dipakai untuk semua barang, kecuali pada baris yang sumbernya berbeda.</p>
+      <input id="list-source" name="source" maxlength="80" list="receive-sources" value="<?= e($draft['source'] ?? '') ?>" placeholder="Contoh: Donasi Bu Rani">
+      <datalist id="receive-sources"><option value="Donasi"><option value="Pembelian"><option value="Lainnya"></datalist>
+    </div>
   </div>
   <div class="work-rows" data-work-rows><?php foreach ($rows as $i => $row) { $renderRow($i, $row); } ?></div>
   <template data-row-template><?php $renderRow('__row__', []); ?></template>
-  <div class="work-actions">
+  <template data-receive-photo-template>
+    <div class="unit-photo-card">
+      <h3 data-receive-unit-label></h3>
+      <img class="unit-photo-image" data-receive-unit-preview alt="Pratinjau foto satuan" hidden>
+      <div class="unit-photo-controls">
+        <label class="btn btn-primary photo-input-button">
+          <input type="file" data-receive-unit-file accept="image/*" capture="environment">
+          <?= icon('camera', 17) ?> Ambil foto
+        </label>
+        <label class="btn photo-input-button">
+          <input type="file" data-receive-unit-file accept="image/jpeg,image/png,image/webp">
+          <?= icon('photo', 17) ?> Pilih dari galeri
+        </label>
+      </div>
+      <p class="pick-muted" data-receive-unit-status aria-live="polite"></p>
+      <button class="btn btn-ghost" type="button" data-receive-unit-remove hidden>Hapus foto</button>
+    </div>
+  </template>
+  <div class="work-actions work-submit">
     <button class="btn" type="button" data-add-row><?= icon('plus', 16) ?> Tambah barang</button>
     <button class="btn btn-primary" type="submit">Simpan semua</button>
   </div>

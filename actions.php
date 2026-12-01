@@ -8,28 +8,56 @@ if (!$user) {
 }
 $action = $_GET['do'] ?? ($_POST['do'] ?? '');
 $isExport = ($_GET['page'] ?? '') === 'export';
-if (!$isExport) {
+if ($isExport) {
+    $action = '';
+} else {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        http_response_code(405);
+        exit;
+    }
     verify_csrf();
 }
 
-if (in_array($action, ['mode.change', 'receive.list', 'take.quick', 'take.undo', 'take.list', 'photo.save'], true)) {
+if (in_array($action, ['mode.change', 'receive.list', 'take.quick', 'take.undo', 'take.list', 'photo.save', 'photo.unit.save', 'photo.draft.save'], true)) {
     require __DIR__ . '/app/workflow_actions.php';
     exit;
 }
 
 switch ($action) {
+    case 'practice.start':
+        $_SESSION['practice_launch'] = time() + 120;
+        redirect('training.php?launch=1');
+
+    case 'tutorial.reply':
+        $choice = input('choice');
+        if (!in_array($choice, ['start', 'later'], true)) {
+            redirect('index.php?page=tutorial-welcome');
+        }
+        db()->prepare('UPDATE users SET tutorial_prompt_choice=? WHERE id=? AND tutorial_prompt_choice IS NULL')
+            ->execute([$choice, $user['id']]);
+        if ($choice === 'start') {
+            $_SESSION['practice_launch'] = time() + 120;
+            redirect('training.php?launch=1');
+        }
+        redirect('index.php');
+
     // ================= BARANG =================
     case 'item.save':
     case 'item.update':
         $id = (int) input('id');
         $isUpdate = $action === 'item.update';
+        if (!$isUpdate && ($_SESSION['mode'] ?? '') !== 'advanced') {
+            flash('error', 'Beralih ke Mode Lanjutan untuk membuat barang baru.');
+            redirect('index.php?page=in');
+        }
         if ($isUpdate && $user['role'] !== 'admin') {
             flash('error', 'Hanya admin yang dapat mengubah data barang.');
             redirect('index.php?page=item&id=' . $id);
         }
         $name = input('name');
         $variant = input('variant');
-        $category = input('category') ?: 'Lainnya';
+        $category = input('category');
+        $category = in_array($category, category_choices(), true) ? $category : 'Lainnya';
         $unit = input('unit') ?: 'pcs';
         $location = input('location') ?: 'Gudang Utama';
         $requiresExpiry = isset($_POST['requires_expiry']) ? 1 : 0;
@@ -46,12 +74,18 @@ switch ($action) {
             if ($isUpdate) {
                 $st = $pdo->prepare('UPDATE items SET sku=?, name=?, variant=?, category=?, unit=?, location=?, requires_expiry=?, low_stock_threshold=?, notes=? WHERE id=?');
                 $st->execute([$sku ?: next_sku($name), $name, $variant, $category, $unit, $location, $requiresExpiry, max(0, $low), $notes, $id]);
+                if (defined('PRACTICE_REQUEST') && $st->rowCount() > 0) {
+                    practice_record('rack');
+                }
                 flash('success', 'Data barang <b>' . e($name) . '</b> diperbarui.');
                 redirect('index.php?page=item&id=' . $id);
             }
             $st = $pdo->prepare('INSERT INTO items (sku, name, variant, category, unit, location, requires_expiry, low_stock_threshold, notes) VALUES (?,?,?,?,?,?,?,?,?)');
             $st->execute([$sku ?: next_sku($name), $name, $variant, $category, $unit, $location, $requiresExpiry, max(0, $low), $notes]);
             $newId = (int) $pdo->lastInsertId();
+            if (defined('PRACTICE_REQUEST')) {
+                practice_record('new');
+            }
             flash('success', 'Barang <b>' . e($name) . '</b> ditambahkan. Lanjutkan dengan mencatat stok masuk.');
             redirect('index.php?page=in&item=' . $newId);
         } catch (PDOException $e) {
@@ -59,6 +93,28 @@ switch ($action) {
             flash('error', $msg);
             redirect('index.php?page=items');
         }
+
+    case 'item.delete':
+        require_admin();
+        $id = filter_var(input('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($id === false) {
+            flash('error', 'Barang tidak ditemukan.');
+            redirect('index.php?page=items');
+        }
+
+        try {
+            $delete = db()->prepare('DELETE FROM items WHERE id=?');
+            $delete->execute([$id]);
+            if ($delete->rowCount() === 1) {
+                flash('success', 'Barang dan riwayatnya sudah dihapus permanen.');
+            } else {
+                flash('error', 'Barang sudah dihapus atau tidak ditemukan.');
+            }
+        } catch (PDOException $error) {
+            error_log($error->getMessage());
+            flash('error', 'Barang belum berhasil dihapus. Coba lagi.');
+        }
+        redirect('index.php?page=items');
 
     case 'item.toggle':
         if ($user['role'] !== 'admin') {
@@ -83,8 +139,13 @@ switch ($action) {
         $pdo = db();
 
         if ($newName !== '') {
+            if (($_SESSION['mode'] ?? '') !== 'advanced') {
+                flash('error', 'Beralih ke Mode Lanjutan untuk membuat barang baru.');
+                redirect('index.php?page=in');
+            }
             $variant = input('new_variant');
-            $category = input('new_category') ?: 'Lainnya';
+            $category = input('new_category');
+            $category = in_array($category, category_choices(), true) ? $category : 'Lainnya';
             $unit = input('new_unit') ?: 'pcs';
             $location = input('new_location') ?: 'Gudang Utama';
             $st = $pdo->prepare('INSERT INTO items (sku, name, variant, category, unit, location, requires_expiry, low_stock_threshold) VALUES (?,?,?,?,?,?,?,?)');
@@ -198,6 +259,9 @@ switch ($action) {
         try {
             $st = db()->prepare('INSERT INTO users (name, username, password_hash, role) VALUES (?,?,?,?)');
             $st->execute([$name, $username, password_hash($pass, PASSWORD_DEFAULT), $role]);
+            if (defined('PRACTICE_REQUEST')) {
+                practice_record('account');
+            }
             flash('success', 'Akun <b>' . e($name) . '</b> dibuat.');
         } catch (PDOException) {
             flash('error', 'Username sudah dipakai.');

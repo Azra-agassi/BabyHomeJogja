@@ -1,12 +1,37 @@
 (() => {
-  // Tutup sidebar di mobile setelah pindah halaman / klik area luar
-  document.addEventListener('click', (e) => {
-    if (!document.body.classList.contains('nav-open')) return;
-    const sidebar = document.getElementById('sidebar');
-    if (sidebar && !sidebar.contains(e.target) && !e.target.closest('.icon-btn')) {
-      document.body.classList.remove('nav-open');
-    }
-  });
+  const menu = document.querySelector('[data-menu-toggle]');
+  const sidebar = document.getElementById('sidebar');
+  if (menu && sidebar) {
+    const setMenu = (open) => {
+      document.body.classList.toggle('nav-open', open);
+      menu.setAttribute('aria-expanded', String(open));
+      menu.setAttribute('aria-label', open ? 'Tutup menu' : 'Buka menu');
+    };
+    menu.addEventListener('click', () => setMenu(!document.body.classList.contains('nav-open')));
+    document.addEventListener('click', (event) => {
+      if (document.body.classList.contains('nav-open') && !sidebar.contains(event.target) && !menu.contains(event.target)) {
+        setMenu(false);
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && document.body.classList.contains('nav-open')) {
+        setMenu(false);
+        menu.focus();
+      }
+    });
+  }
+
+  for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
+    const password = document.getElementById(toggle.getAttribute('aria-controls'));
+    if (!password) continue;
+    toggle.hidden = false;
+    toggle.addEventListener('click', () => {
+      const show = password.type === 'password';
+      password.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Sembunyikan' : 'Lihat';
+      toggle.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Lihat kata sandi');
+    });
+  }
 
   // Tombol kirim ganda dicegah saat submit
   document.querySelectorAll('form[data-once]').forEach((form) => {
@@ -18,18 +43,4 @@
       }
     });
   });
-
-  const search = document.querySelector('[data-find-item]');
-  if (search) {
-    const select = search.nextElementSibling;
-    const options = Array.from(select.options);
-    search.hidden = false;
-    search.addEventListener('input', () => {
-      const query = search.value.trim().toLocaleLowerCase('id');
-      const selected = select.value;
-      const matches = options.filter(option => !option.value || option.text.toLocaleLowerCase('id').includes(query));
-      select.replaceChildren(...matches);
-      select.value = matches.some(option => option.value === selected) ? selected : '';
-    });
-  }
 })();

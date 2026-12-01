@@ -10,6 +10,11 @@ require_once __DIR__ . '/helpers.php';
 
 function db(): PDO
 {
+    return defined('PRACTICE_REQUEST') ? practice_db() : live_db();
+}
+
+function live_db(): PDO
+{
     static $pdo = null;
     if ($pdo instanceof PDO) {
         return $pdo;
@@ -56,6 +61,15 @@ function ensure_schema(PDO $pdo): void
         run_schema($pdo);
     }
     migrate_workflows($pdo);
+    if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'tutorial_prompt_choice'")->fetch()) {
+        try {
+            $pdo->exec("ALTER TABLE users ADD tutorial_prompt_choice ENUM('start','later') NULL DEFAULT NULL");
+        } catch (PDOException $error) {
+            if ((int) ($error->errorInfo[1] ?? 0) !== 1060) {
+                throw $error;
+            }
+        }
+    }
     $done = true;
 }
 
@@ -68,6 +82,7 @@ function run_schema(PDO $pdo): void
         username VARCHAR(40) NOT NULL UNIQUE,
         password_hash VARCHAR(255) NOT NULL,
         role ENUM('admin','petugas') NOT NULL DEFAULT 'petugas',
+        tutorial_prompt_choice ENUM('start','later') NULL DEFAULT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -143,6 +158,30 @@ function run_schema(PDO $pdo): void
 /** Upgrade existing installations without rebuilding their inventory. */
 function migrate_workflows(PDO $pdo): void
 {
+    if (!$pdo->query("SHOW TABLES LIKE 'receipt_photo_drafts'")->fetch()) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS receipt_photo_drafts (
+            token CHAR(32) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+            user_id INT UNSIGNED NOT NULL,
+            item_id INT UNSIGNED NOT NULL,
+            mime VARCHAR(24) NOT NULL,
+            image MEDIUMBLOB NOT NULL,
+            expires_at BIGINT UNSIGNED NOT NULL,
+            INDEX idx_receipt_photo_expiry (expires_at),
+            FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB");
+    }
+    if (!$pdo->query("SHOW TABLES LIKE 'batch_unit_photos'")->fetch()) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS batch_unit_photos (
+            batch_id INT UNSIGNED NOT NULL,
+            unit_number BIGINT UNSIGNED NOT NULL,
+            mime VARCHAR(24) NOT NULL,
+            image MEDIUMBLOB NOT NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (batch_id, unit_number),
+            FOREIGN KEY (batch_id) REFERENCES batches(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB");
+    }
     if ($pdo->query("SHOW TABLES LIKE 'stock_operations'")->fetch()
         && $pdo->query("SHOW COLUMNS FROM stock_out LIKE 'operation_id'")->fetch()) {
         return;

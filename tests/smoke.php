@@ -56,6 +56,9 @@ echo "Smoke test Baby Home Inventory\n";
 check(str_contains($login, 'Masuk ke Gudang'), 'Halaman login tampil');
 
 [$code, $home] = req('/index.php?page=login', ['csrf' => token($login), 'username' => 'admin', 'password' => 'admin123']);
+if (str_contains($home, 'Mau lihat cara pakai Babyhome?')) {
+    [$code, $home] = req('/index.php?do=tutorial.reply', ['csrf' => token($home), 'choice' => 'later']);
+}
 check($code === 200 && str_contains($home, 'Gudang Baby Home'), 'Login admin berhasil');
 
 // ---------- 2. Semua halaman ----------
@@ -67,6 +70,7 @@ foreach (['dashboard', 'overview', 'check', 'items', 'in', 'out', 'expiry', 'his
 
 // ---------- 3. Buat barang uji ----------
 $name = 'UJI FEFO ' . date('His');
+req('/index.php?do=mode.change', ['csrf' => token($home), 'mode' => 'advanced']);
 [, $itemsPage] = req('/index.php?page=items&new=1');
 [$code, $afterCreate] = req('/index.php?do=item.save', [
     'csrf' => token($itemsPage),
@@ -87,6 +91,8 @@ if ($itemId === 0) {
     echo PHP_EOL . 'Tidak bisa lanjut tanpa barang uji.' . PHP_EOL;
     exit(1);
 }
+
+req('/index.php?do=mode.change', ['csrf' => token($afterCreate), 'mode' => 'easy']);
 
 // ---------- 4. Dua batch: yang datang terakhir justru kedaluwarsa lebih dulu ----------
 [, $inPage] = req('/index.php?page=in&item=' . $itemId);

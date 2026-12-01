@@ -15,7 +15,15 @@ if ($filter === 'menipis') {
     $rows = array_values(array_filter($rows, fn($r) => in_array($r['status']['key'], ['hampir', 'lewat'], true)));
 }
 $cats = categories_list();
-$showForm = isset($_GET['new']) || $filter === 'baru';
+$deleteId = filter_var(input('delete', '', $_GET), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+$deleteItem = null;
+if ($deleteId !== false) {
+    require_admin();
+    $find = db()->prepare('SELECT id, sku, name FROM items WHERE id=?');
+    $find->execute([$deleteId]);
+    $deleteItem = $find->fetch();
+}
+$showForm = $mode === 'advanced' && (isset($_GET['new']) || $filter === 'baru');
 
 require __DIR__ . '/../app/layout_top.php';
 ?>
@@ -25,10 +33,33 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="sub"><?= fmt_num(count($rows)) ?> jenis barang tercatat</div>
   </div>
   <div class="toolbar">
+    <?php if (!defined('PRACTICE_REQUEST')): ?>
     <a class="btn btn-sm" href="<?= e(base_url('index.php?page=export')) ?>"><?= icon('download') ?> Export</a>
+    <?php endif; ?>
+    <?php if ($mode === 'advanced'): ?>
     <a class="btn btn-primary btn-sm" href="<?= e(base_url('index.php?page=items&new=1')) ?>"><?= icon('plus') ?> Tambah Barang</a>
+    <?php endif; ?>
   </div>
 </div>
+
+<?php if ($deleteId !== false): ?>
+  <section class="card card-body daily-list" id="konfirmasi-hapus">
+    <?php if ($deleteItem): ?>
+      <h2>Hapus barang permanen?</h2>
+      <p><strong><?= e($deleteItem['name']) ?></strong> · <?= e($deleteItem['sku']) ?></p>
+      <p>Barang, foto, stok, dan riwayat terkait akan terhapus permanen.</p>
+      <form class="toolbar" method="post" action="<?= e(base_url('index.php?do=item.delete')) ?>" data-once>
+        <?= csrf_field() ?>
+        <input type="hidden" name="id" value="<?= (int) $deleteItem['id'] ?>">
+        <a class="btn" href="<?= e(base_url('index.php?page=items')) ?>">Batal</a>
+        <button class="btn btn-danger" type="submit">Hapus permanen</button>
+      </form>
+    <?php else: ?>
+      <p>Barang sudah dihapus atau tidak ditemukan.</p>
+      <a href="<?= e(base_url('index.php?page=items')) ?>">Kembali ke daftar barang</a>
+    <?php endif; ?>
+  </section>
+<?php endif; ?>
 
 <?php if ($showForm): ?>
 <div class="card">
@@ -50,7 +81,7 @@ require __DIR__ . '/../app/layout_top.php';
       <div class="field">
         <label>Kategori</label>
         <select name="category">
-          <?php foreach (['Susu Formula', 'Pampers', 'Makanan Bayi', 'Sabun & Perawatan', 'Alat Kesehatan', 'Lainnya'] as $c): ?>
+          <?php foreach (category_choices() as $c): ?>
             <option <?= old('category') === $c ? 'selected' : '' ?>><?= e($c) ?></option>
           <?php endforeach; ?>
         </select>
@@ -84,7 +115,7 @@ require __DIR__ . '/../app/layout_top.php';
       </div>
       <div class="field span-2">
         <label style="display:flex;gap:9px;align-items:center;color:var(--text);font-size:13px">
-          <input type="checkbox" name="requires_expiry" checked style="width:16px;height:16px;accent-color:var(--green)">
+          <input type="checkbox" name="requires_expiry" checked style="width:16px;height:16px;accent-color:var(--brand)">
           Barang ini wajib mencantumkan tanggal kedaluwarsa
         </label>
       </div>
@@ -125,14 +156,15 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="empty">
       <div class="big"></div>
       Belum ada barang yang cocok.<br>
+    <?php if ($mode === 'advanced'): ?>
       <a class="btn btn-primary btn-sm" style="margin-top:14px" href="<?= e(base_url('index.php?page=items&new=1')) ?>">Tambah barang pertama</a>
+    <?php endif; ?>
     </div>
   <?php else: ?>
   <div class="table-wrap">
     <table>
       <thead>
         <tr>
-          <th><input type="checkbox" style="accent-color:var(--green)" disabled></th>
           <th>Kode</th>
           <th>Nama Barang</th>
           <th>Kategori</th>
@@ -146,7 +178,6 @@ require __DIR__ . '/../app/layout_top.php';
       <tbody>
       <?php foreach ($rows as $r): ?>
         <tr>
-          <td><input type="checkbox" style="accent-color:var(--green)" disabled></td>
           <td class="mono"><?= e($r['sku']) ?></td>
           <td>
             <a class="cell-item" href="<?= e(base_url('index.php?page=item&id=' . $r['id'])) ?>">
@@ -166,7 +197,7 @@ require __DIR__ . '/../app/layout_top.php';
           <td>
             <?php if ($r['nearest_expiry']): ?>
               <?= e(fmt_date($r['nearest_expiry'])) ?>
-              <div style="font-size:11px;color:<?= $r['status']['key'] === 'lewat' ? '#ff9097' : 'var(--muted-2)' ?>"><?= e(expiry_label($r['nearest_expiry'])) ?></div>
+              <div style="font-size:11px;color:<?= $r['status']['key'] === 'lewat' ? 'var(--danger)' : 'var(--muted-2)' ?>"><?= e(expiry_label($r['nearest_expiry'])) ?></div>
             <?php else: ?>
               <span style="color:var(--muted-2)">-</span>
             <?php endif; ?>
@@ -175,6 +206,9 @@ require __DIR__ . '/../app/layout_top.php';
           <td class="right">
             <a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=out&item=' . $r['id'])) ?>" title="Ambil stok"><?= icon('minus', 15) ?></a>
             <a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=in&item=' . $r['id'])) ?>" title="Tambah stok"><?= icon('plus', 15) ?></a>
+            <?php if ($user['role'] === 'admin'): ?>
+              <a class="btn btn-sm btn-danger" href="<?= e(base_url('index.php?page=items&delete=' . (int) $r['id'] . '#konfirmasi-hapus')) ?>">Hapus barang</a>
+            <?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>

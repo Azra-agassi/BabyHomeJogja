@@ -367,3 +367,9 @@ function locations_list(): array
 {
     return db()->query('SELECT DISTINCT location FROM items ORDER BY location')->fetchAll(PDO::FETCH_COLUMN);
 }
+
+function category_choices(): array
+{
+    $defaults = ['Susu Formula', 'Pampers', 'Makanan Bayi', 'Sabun & Perawatan', 'Alat Kesehatan', 'Lainnya'];
+    return array_values(array_unique(array_merge($defaults, categories_list())));
+}

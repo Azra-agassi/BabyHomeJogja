@@ -8,29 +8,31 @@ $error ??= null;
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Masuk - <?= e(APP_NAME) ?></title>
-<link rel="stylesheet" href="<?= e(base_url('assets/app.css')) ?>">
+<title>Masuk - Gudang Jogja Baby Home</title>
+<link rel="stylesheet" href="<?= e(versioned_asset_url('app.css')) ?>">
+<link rel="icon" type="image/png" href="<?= e(base_url('assets/jogja-baby-home.png')) ?>">
 </head>
-<body>
+<body class="page-login">
 <div class="auth">
   <div class="auth-card card">
-    <div class="brand">
-      <span class="brand-mark">B</span>
-      <span class="brand-text"><b>BABY HOME</b><small>INVENTORY</small></span>
+    <div class="login-brand">
+      <img src="<?= e(base_url('assets/jogja-baby-home.png')) ?>" width="100" height="80" alt="">
+      <b>Jogja Baby Home</b>
+      <span>Yayasan Rumah Bayi Yogyakarta</span>
     </div>
     <h1>Masuk ke Gudang</h1>
-    <p class="sub">Sistem pencatatan stok Jogja Baby Home</p>
+    <p class="sub">Masuk untuk mencatat dan mengecek stok.</p>
 
     <?php if ($error): ?><div class="flash flash-error" style="margin-bottom:14px"><?= e($error) ?></div><?php endif; ?>
 
     <?php if (current_user()): ?>
-      <div class="flash flash-info" style="margin-bottom:14px">Kamu sudah masuk. <a href="<?= e(base_url('index.php')) ?>" style="color:var(--green)">Buka dashboard</a></div>
+      <div class="flash flash-info" style="margin-bottom:14px">Kamu sudah masuk. <a href="<?= e(base_url('index.php')) ?>" style="color:var(--brand)">Buka dashboard</a></div>
     <?php endif; ?>
 
     <form method="post" action="<?= e(base_url('index.php?page=login')) ?>" data-once>
       <?= csrf_field() ?>
       <div class="field">
-        <label for="username">Username</label>
+        <label for="username">Nama pengguna</label>
         <input id="username" type="text" name="username" autocomplete="username" required autofocus value="<?= e(old('username')) ?>">
       </div>
       <div class="field">

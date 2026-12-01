@@ -13,35 +13,55 @@ foreach ($items as $item) {
         $choices[$id] = ['item' => $item, 'groups' => $groups, 'version' => stock_version($batches)];
     }
 }
+$pickerItems = array_column($choices, 'item');
+$pickerVersions = array_map(fn($choice) => $choice['version'], $choices);
+$photos = item_photo_ids(array_keys($choices));
+$unitPhotoCounts = $choices ? take_photo_counts() : [];
 $draft = $_SESSION['take.list.draft'] ?? [];
 unset($_SESSION['take.list.draft']);
 $selected = input('item', '', $_GET);
 $rows = ($draft['rows'] ?? []) ?: [['item' => $selected]];
-$renderRow = function ($index, $row) use ($choices, $draft) {
+$renderRow = function ($index, $row) use ($pickerItems, $pickerVersions, $photos, $draft, $mode) {
     $row = is_array($row) ? $row : [];
-    $itemId = (int) input('item', '', $row);
+    $chosen = (int) input('item', '', $row);
+    $items = $pickerItems;
+    $pickerWithRack = true;
     $previous = input('date', '', $row);
     $field = fn($key) => 'rows[' . $index . '][' . $key . ']';
     ?>
     <fieldset class="card work-row" data-bulk-row>
       <legend>Barang <span data-row-number><?= is_int($index) ? $index + 1 : '' ?></span></legend>
       <?php if (($draft['row'] ?? null) === $index): ?><p class="work-error"><?= e($draft['error']) ?></p><?php endif; ?>
-      <div class="field"><label>Barang
-        <select data-bulk-item name="<?= $field('item') ?>" required>
-          <option value="">Pilih barang</option>
-          <?php foreach ($choices as $id => $choice): $item = $choice['item']; ?>
-            <option value="<?= $id ?>" data-version="<?= e($choice['version']) ?>" <?= $id === $itemId ? 'selected' : '' ?>>
-              <?= e(trim($item['name'] . ' ' . $item['variant'])) ?> · <?= e($item['location']) ?>
-            </option>
-          <?php endforeach; ?>
-        </select></label></div>
+      <details class="bulk-card-details" data-bulk-details open>
+        <summary data-bulk-summary>Rincian barang</summary>
+        <div class="bulk-card-fields">
+          <div class="field">
+            <?php $pickerField = $field('item'); require __DIR__ . '/../app/item_picker.php'; ?>
+          </div>
       <div class="work-grid">
         <div class="field"><label>Pilih tanggal pada kemasan
           <select data-bulk-date name="<?= $field('date') ?>" required><option value="">Pilih tanggal</option></select>
         </label></div>
         <div class="field"><label>Jumlah <input type="number" min="0.01" step="0.01" data-bulk-qty name="<?= $field('qty') ?>" value="<?= e(input('qty', '', $row)) ?>" required></label></div>
       </div>
-      <p class="work-error" data-bulk-shortage hidden></p>
+          <p class="work-error" data-bulk-shortage hidden></p>
+          <div class="work-actions bulk-date-options" data-bulk-actions hidden>
+            <button class="btn" type="button" data-bulk-one>Ambil 1</button>
+            <button class="btn" type="button" data-bulk-all>Ambil semua untuk tanggal ini</button>
+            <button class="btn btn-ghost take-photo-toggle" type="button" data-take-photo-toggle data-bulk-photo-toggle hidden
+                    aria-controls="foto-bulk-<?= e((string) $index) ?>" aria-expanded="false">
+              <?= icon('camera', 15) ?> <span data-take-photo-label>Lihat foto</span>
+            </button>
+            <span class="take-photo-empty" data-bulk-no-photo hidden>Belum ada foto</span>
+          </div>
+          <section class="take-photo-gallery" id="foto-bulk-<?= e((string) $index) ?>" data-take-photo-gallery="" hidden>
+            <h3>Foto penerimaan</h3>
+            <div class="take-photo-grid" data-take-photo-grid></div>
+            <p class="take-photo-message" data-take-photo-message role="status"></p>
+            <button class="btn btn-sm" type="button" data-take-photo-more hidden>Tampilkan lagi</button>
+          </section>
+        </div>
+      </details>
       <input type="hidden" data-bulk-version name="<?= $field('version') ?>">
       <span data-previous-date="<?= e($previous) ?>" hidden></span>
       <button class="btn btn-ghost" type="button" data-remove-row>Hapus baris</button>
@@ -50,7 +70,9 @@ $renderRow = function ($index, $row) use ($choices, $draft) {
 };
 require __DIR__ . '/../app/layout_top.php';
 ?>
-<div class="page-head"><h1>Ambil beberapa barang</h1></div>
+<div class="page-head">
+  <div><h1>Ambil beberapa barang</h1><p class="sub">Pilih barang, tanggal pada kemasan, dan jumlah. Stok berkurang saat kamu menekan Simpan semua.</p></div>
+</div>
 <?php if (!$choices): ?>
   <div class="card card-body">Stok layak pakai habis.</div>
 <?php else: ?>
@@ -62,7 +84,9 @@ require __DIR__ . '/../app/layout_top.php';
   <template data-date-options>
     <?php foreach ($choices as $id => $choice): foreach ($choice['groups'] as $date => $group): ?>
       <option value="<?= e($date) ?>" data-item="<?= $id ?>" data-maximum="<?= $group['qty'] / 100 ?>"
-        data-amount="<?= e(fmt_num($group['qty'] / 100) . ' ' . $choice['item']['unit']) ?>">
+        data-amount="<?= e(fmt_num($group['qty'] / 100) . ' ' . $choice['item']['unit']) ?>"
+        data-photo-count="<?= $unitPhotoCounts[$id][$date] ?? 0 ?>"
+        data-photo-url="<?= e(base_url('index.php?page=take-photos&item=' . $id . '&date=' . rawurlencode($date))) ?>">
         <?= e(package_label($date)) ?> · <?= fmt_num($group['qty'] / 100) ?> <?= e($choice['item']['unit']) ?>
       </option>
     <?php endforeach; endforeach; ?>
@@ -74,7 +98,7 @@ require __DIR__ . '/../app/layout_top.php';
       <div class="field"><label>Catatan <input name="note" maxlength="255" value="<?= e($draft['note'] ?? '') ?>"></label></div>
     </div>
   </details>
-  <div class="work-actions">
+  <div class="work-actions work-submit">
     <button class="btn" type="button" data-add-row><?= icon('plus', 16) ?> Tambah barang</button>
     <button class="btn btn-primary" type="submit">Simpan semua</button>
   </div>

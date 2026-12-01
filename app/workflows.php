@@ -63,22 +63,30 @@ function workflow_length(string $text): int
     return preg_match_all('/./us', $text) ?: strlen($text);
 }
 
-function receive_list(string $token, int $userId, array $rows, string $commonSource): array
+function receive_list(string $token, int $userId, array $rows, string $commonSource, string $receivedDate = ''): array
 {
     if (!$rows || count($rows) > 100) {
         throw new WorkflowError('Tambahkan 1 sampai 100 baris barang.');
     }
 
-    return record_operation($token, $userId, 'receive', [$rows, $commonSource], function ($pdo) use ($rows, $commonSource, $userId) {
-        $find = $pdo->prepare('SELECT id FROM items WHERE is_active=1 AND name=? AND variant=? AND unit=? ORDER BY id LIMIT 1 FOR UPDATE');
+    $defaultReceived = $receivedDate === '' ? date('Y-m-d') : parse_date($receivedDate);
+    if ($defaultReceived === null) {
+        throw new WorkflowError('Isi tanggal terima yang valid.');
+    }
+    $request = $receivedDate === '' ? [$rows, $commonSource] : [$rows, $commonSource, $defaultReceived];
+    return record_operation($token, $userId, 'receive', $request, function ($pdo) use ($rows, $commonSource, $userId, $defaultReceived) {
         $byId = $pdo->prepare('SELECT id FROM items WHERE id=? AND is_active=1 FOR UPDATE');
-        $addItem = $pdo->prepare('INSERT INTO items (sku,name,variant,unit,location,requires_expiry,low_stock_threshold) VALUES (?,?,?,?,?,?,?)');
-        $addBatch = $pdo->prepare('INSERT INTO batches (item_id,qty_in,qty_remaining,received_at,expiry_date,source,created_by) VALUES (?,?,?,?,?,?,?)');
-        $today = date('Y-m-d');
-        $receivedItems = [];
+        $addBatch = $pdo->prepare('INSERT INTO batches (item_id,qty_in,qty_remaining,received_at,expiry_date,source,note,created_by) VALUES (?,?,?,?,?,?,?,?)');
+        $receivedBatches = [];
         foreach ($rows as $index => $row) {
             if (!is_array($row)) {
                 throw new WorkflowError('Isi rincian barang pada baris ini.', $index);
+            }
+            $received = array_key_exists('received_at', $row)
+                ? parse_date(input('received_at', '', $row))
+                : $defaultReceived;
+            if ($received === null) {
+                throw new WorkflowError('Isi tanggal terima yang valid pada baris ini.', $index);
             }
             $qty = workflow_quantity($row);
             if ($qty === null) {
@@ -95,35 +103,29 @@ function receive_list(string $token, int $userId, array $rows, string $commonSou
             if ($source === '' || workflow_length($source) > 80) {
                 throw new WorkflowError('Isi sumber barang dengan maksimal 80 karakter.', $index);
             }
-            $itemKey = input('item', '', $row);
-            if ($itemKey === 'new') {
-                $name = input('name', '', $row);
-                $variant = input('variant', '', $row);
-                $unit = input('unit', '', $row);
-                $location = input('location', '', $row) ?: 'Gudang Utama';
-                if ($name === '' || $unit === '') {
-                    throw new WorkflowError('Masukkan nama dan satuan barang baru.', $index);
-                }
-                if (workflow_length($name) > 120 || workflow_length($variant) > 80 || workflow_length($unit) > 20 || workflow_length($location) > 60) {
-                    throw new WorkflowError('Nama, varian, satuan, atau rak terlalu panjang.', $index);
-                }
-                $find->execute([$name, $variant, $unit]);
-                $itemId = (int) $find->fetchColumn();
-                if (!$itemId) {
-                    $addItem->execute([next_sku($name), $name, $variant, $unit, $location, $expiry !== null ? 1 : 0, DEFAULT_LOW_STOCK]);
-                    $itemId = (int) $pdo->lastInsertId();
-                }
-            } else {
-                $byId->execute([(int) $itemKey]);
-                $itemId = (int) $byId->fetchColumn();
-                if (!$itemId) {
-                    throw new WorkflowError('Pilih barang yang masih aktif atau pilih Barang baru.', $index);
-                }
+            $note = input('note', '', $row);
+            if (workflow_length($note) > 255) {
+                throw new WorkflowError('Catatan penerimaan maksimal 255 karakter.', $index);
             }
-            $addBatch->execute([$itemId, $qty, $qty, $today, $expiry, $source, $userId]);
-            $receivedItems[$itemId] = $itemId;
+            $itemId = filter_var(input('item', '', $row), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($itemId === false) {
+                throw new WorkflowError('Pilih barang yang sudah terdaftar. Barang baru dibuat di Mode Lanjutan.', $index);
+            }
+            $byId->execute([$itemId]);
+            if (!$byId->fetchColumn()) {
+                throw new WorkflowError('Pilih barang yang masih aktif.', $index);
+            }
+            $addBatch->execute([$itemId, $qty, $qty, $received, $expiry, $source, $note, $userId]);
+            $batchId = (int) $pdo->lastInsertId();
+            $photoList = input('photos', '[]', $row);
+            $photos = json_decode($photoList, true);
+            if (isset($row['photos']) && !is_string($row['photos'])) {
+                $photos = null;
+            }
+            attach_receipt_photos($pdo, $batchId, $itemId, $userId, (int) ceil($qty), $photos, $index);
+            $receivedBatches[] = $batchId;
         }
-        return ['items' => array_values($receivedItems), 'count' => count($rows)];
+        return ['batches' => $receivedBatches, 'count' => count($rows), 'inline_photos' => true];
     });
 }
 
@@ -145,7 +147,7 @@ function package_label(string $date): string
     return $date === 'undated' ? 'Tanpa tanggal kedaluwarsa' : 'Kedaluwarsa ' . fmt_date($date);
 }
 
-function take_list(string $token, int $userId, array $rows, bool $quick, ?bool &$replayed = null, string $dest = 'Ruang Pengasuhan', string $note = ''): array
+function take_list(string $token, int $userId, array $rows, bool $quick, ?bool &$replayed = null, string $dest = 'Ruang Pengasuhan', string $note = '', string $method = 'one'): array
 {
     if (!$rows || count($rows) > 100 || ($quick && count($rows) !== 1)) {
         throw new WorkflowError('Pilih barang yang akan diambil.');
@@ -160,8 +162,9 @@ function take_list(string $token, int $userId, array $rows, bool $quick, ?bool &
         }
         $id = (int) input('item', '', $row);
         $date = input('date', '', $row);
-        $qty = $quick ? 1.0 : workflow_quantity($row);
-        if ($id <= 0 || $qty === null || ($date !== 'undated' && parse_date($date) === null)) {
+        $all = $quick && $method === 'all';
+        $qty = $all ? null : ($quick && $method === 'one' ? 1.0 : workflow_quantity($row));
+        if ($id <= 0 || (!$all && $qty === null) || ($date !== 'undated' && parse_date($date) === null)) {
             throw new WorkflowError('Pilih barang, tanggal, dan jumlah yang akan diambil.', $index);
         }
         if (isset($choices[$id])) {
@@ -193,7 +196,8 @@ function take_list(string $token, int $userId, array $rows, bool $quick, ?bool &
             if (!$group || $group['expired']) {
                 throw new WorkflowError('Pilihan tanggal ini sudah habis atau kedaluwarsa.', $choice['index']);
             }
-            $remaining = (int) round($choice['qty'] * 100);
+            $quantity = $choice['qty'] ?? ($group['qty'] / 100);
+            $remaining = (int) round($quantity * 100);
             if ($remaining > $group['qty']) {
                 throw new WorkflowError('Tersedia ' . fmt_num($group['qty'] / 100) . ' ' . $item['unit'] . ' untuk tanggal ini.', $choice['index']);
             }
@@ -211,9 +215,9 @@ function take_list(string $token, int $userId, array $rows, bool $quick, ?bool &
                 'id' => $id,
                 'name' => trim($item['name'] . ' ' . $item['variant']),
                 'unit' => $item['unit'],
-                'qty' => $choice['qty'],
+                'qty' => $quantity,
                 'date' => $choice['date'],
-                'left' => ($group['qty'] / 100) - $choice['qty'],
+                'left' => ($group['qty'] / 100) - $quantity,
             ];
         }
         return $result;
@@ -235,7 +239,9 @@ function undo_quick_take(string $token, int $userId): void
             $rows = $pdo->prepare('SELECT batch_id,qty FROM stock_out WHERE operation_id=? ORDER BY batch_id FOR UPDATE');
             $rows->execute([$token]);
             $parts = $rows->fetchAll();
-            if (!$parts || abs(array_sum(array_column($parts, 'qty')) - 1) > 0.0001) {
+            $result = json_decode($operation['result'] ?? '[]', true);
+            $quantity = (float) ($result[0]['qty'] ?? 0);
+            if (!$parts || $quantity <= 0 || abs(array_sum(array_column($parts, 'qty')) - $quantity) > 0.0001) {
                 throw new WorkflowError('Kiriman asal sudah berubah. Pengambilan tidak bisa diurungkan.');
             }
             $restore = $pdo->prepare('UPDATE batches SET qty_remaining=qty_remaining+? WHERE id=?');
@@ -262,7 +268,7 @@ function item_photo_ids(array $itemIds): array
     return array_fill_keys($st->fetchAll(PDO::FETCH_COLUMN), true);
 }
 
-function save_item_photo(int $itemId, array $file): void
+function read_uploaded_photo(array $file): array
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || ($file['size'] ?? 0) > 2 * 1024 * 1024) {
         throw new WorkflowError('Pilih foto berukuran maksimal 2 MB.');
@@ -277,6 +283,12 @@ function save_item_photo(int $itemId, array $file): void
     if ($payload === false) {
         throw new WorkflowError('Foto belum terbaca. Pilih ulang fotonya.');
     }
+    return [$mime, $payload];
+}
+
+function save_item_photo(int $itemId, array $file): void
+{
+    [$mime, $payload] = read_uploaded_photo($file);
     $st = db()->prepare('INSERT INTO item_photos (item_id,mime,image)
         SELECT id,?,? FROM items WHERE id=? AND is_active=1
         ON DUPLICATE KEY UPDATE mime=VALUES(mime),image=VALUES(image)');
@@ -288,13 +300,137 @@ function serve_item_photo(int $itemId): never
     $st = db()->prepare('SELECT mime,image FROM item_photos WHERE item_id=?');
     $st->execute([$itemId]);
     $photo = $st->fetch();
+    send_photo_response($photo);
+}
+
+function save_batch_unit_photo(int $batchId, int $unit, array $file): void
+{
+    $check = db()->prepare('SELECT CEIL(qty_in) FROM batches WHERE id=?');
+    $check->execute([$batchId]);
+    if ($unit < 1 || $unit > (int) $check->fetchColumn()) {
+        throw new WorkflowError('Satuan barang ini tidak ditemukan.');
+    }
+    [$mime, $payload] = read_uploaded_photo($file);
+    $save = db()->prepare('INSERT INTO batch_unit_photos (batch_id,unit_number,mime,image)
+        VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE mime=VALUES(mime),image=VALUES(image)');
+    $save->execute([$batchId, $unit, $mime, $payload]);
+}
+
+function serve_batch_unit_photo(int $batchId, int $unit): never
+{
+    $find = db()->prepare('SELECT mime,image FROM batch_unit_photos WHERE batch_id=? AND unit_number=?');
+    $find->execute([$batchId, $unit]);
+    send_photo_response($find->fetch());
+}
+
+/** Counts only photos from the receiving batches shown on the take screen. */
+function take_photo_counts(): array
+{
+    $sql = "SELECT b.item_id, b.expiry_date, COUNT(*) AS photo_count
+            FROM batches b JOIN items i ON i.id=b.item_id
+            JOIN batch_unit_photos p ON p.batch_id=b.id
+            WHERE b.qty_remaining>0 AND i.is_active=1
+            GROUP BY b.item_id, b.expiry_date";
+    $counts = [];
+    foreach (db()->query($sql) as $row) {
+        $counts[(int) $row['item_id']][$row['expiry_date'] ?? 'undated'] = (int) $row['photo_count'];
+    }
+    return $counts;
+}
+
+function serve_take_photo_page(int $itemId, string $date, int $page): never
+{
+    header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: private, no-store');
+    $expiry = $date === 'undated' ? null : parse_date($date);
+    if ($itemId < 1 || ($date !== 'undated' && $expiry === null) || $page < 1 || $page > intdiv(PHP_INT_MAX, 6)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Pilihan foto tidak valid.']);
+        exit;
+    }
+
+    $limit = 6;
+    $find = db()->prepare('SELECT b.id, b.received_at, p.unit_number
+        FROM batches b JOIN items i ON i.id=b.item_id
+        JOIN batch_unit_photos p ON p.batch_id=b.id
+        WHERE b.item_id=? AND b.expiry_date <=> ? AND b.qty_remaining>0 AND i.is_active=1
+        ORDER BY b.received_at, b.id, p.unit_number LIMIT ? OFFSET ?');
+    $find->bindValue(1, $itemId, PDO::PARAM_INT);
+    $find->bindValue(2, $expiry, $expiry === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+    $find->bindValue(3, $limit + 1, PDO::PARAM_INT);
+    $find->bindValue(4, ($page - 1) * $limit, PDO::PARAM_INT);
+    $find->execute();
+    $rows = $find->fetchAll();
+
+    $photos = [];
+    foreach (array_slice($rows, 0, $limit) as $row) {
+        $photos[] = [
+            'url' => base_url('index.php?page=unit-photo&batch=' . (int) $row['id'] . '&unit=' . (int) $row['unit_number']),
+            'label' => 'Satuan ' . (int) $row['unit_number'] . ' · Masuk ' . fmt_date($row['received_at']),
+        ];
+    }
+    echo json_encode(['photos' => $photos, 'has_more' => count($rows) > $limit]);
+    exit;
+}
+
+function send_photo_response(array|false $photo): never
+{
     if (!$photo) {
         http_response_code(404);
         exit;
     }
     header('Content-Type: ' . $photo['mime']);
     header('X-Content-Type-Options: nosniff');
-    header('Cache-Control: private, no-cache');
+    header(defined('PRACTICE_REQUEST') ? 'Cache-Control: private, no-store' : 'Cache-Control: private, no-cache');
     echo $photo['image'];
     exit;
+}
+
+function stage_receipt_photo(int $userId, int $itemId, array $file): string
+{
+    [$mime, $payload] = read_uploaded_photo($file);
+    $pdo = db();
+    $pdo->exec('DELETE FROM receipt_photo_drafts WHERE expires_at <= UNIX_TIMESTAMP() LIMIT 100');
+    $token = operation_token();
+    $stage = $pdo->prepare('INSERT INTO receipt_photo_drafts (token,user_id,item_id,mime,image,expires_at)
+        SELECT ?,?,id,?,?,UNIX_TIMESTAMP()+86400 FROM items WHERE id=? AND is_active=1');
+    $stage->execute([$token, $userId, $mime, $payload, $itemId]);
+    if ($stage->rowCount() !== 1) {
+        throw new WorkflowError('Pilih barang yang masih aktif sebelum menambah foto.');
+    }
+    return $token;
+}
+
+function serve_receipt_photo_draft(string $token, int $userId): never
+{
+    $read = db()->prepare('SELECT mime,image FROM receipt_photo_drafts WHERE token=? AND user_id=? AND expires_at>UNIX_TIMESTAMP()');
+    $read->execute([$token, $userId]);
+    send_photo_response($read->fetch());
+}
+
+/** Promote draft photos inside the same transaction that adds the stock. */
+function attach_receipt_photos(PDO $pdo, int $batchId, int $itemId, int $userId, int $slots, mixed $photos, int $rowIndex): void
+{
+    if ($photos === []) {
+        return;
+    }
+    if (!is_array($photos) || count($photos) > $slots) {
+        throw new WorkflowError('Jumlah foto melebihi jumlah satuan pada baris ini.', $rowIndex);
+    }
+
+    $claim = $pdo->prepare('SELECT token FROM receipt_photo_drafts WHERE token=? AND item_id=? AND user_id=? AND expires_at>UNIX_TIMESTAMP() FOR UPDATE');
+    $attach = $pdo->prepare('INSERT INTO batch_unit_photos (batch_id,unit_number,mime,image)
+        SELECT ?,?,mime,image FROM receipt_photo_drafts WHERE token=?');
+    $remove = $pdo->prepare('DELETE FROM receipt_photo_drafts WHERE token=?');
+    foreach ($photos as $unit => $token) {
+        if (!is_int($unit) || $unit < 1 || $unit > $slots || !is_string($token) || !preg_match('/^[a-f0-9]{32}$/D', $token)) {
+            throw new WorkflowError('Periksa kembali foto satuan pada baris ini.', $rowIndex);
+        }
+        $claim->execute([$token, $itemId, $userId]);
+        if (!$claim->fetchColumn()) {
+            throw new WorkflowError('Salah satu foto sudah kedaluwarsa. Hapus foto itu atau pilih ulang.', $rowIndex);
+        }
+        $attach->execute([$batchId, $unit, $token]);
+        $remove->execute([$token]);
+    }
 }

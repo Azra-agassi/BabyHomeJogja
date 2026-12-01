@@ -22,6 +22,18 @@ Ganti kata sandi lewat menu **Pengaturan → Tambah Akun** (buat akun baru, lalu
 `http://localhost/babyhome/demo.html` — versi statis dengan data contoh. Berguna untuk presentasi
 atau saat MySQL belum hidup. Tidak menyimpan perubahan.
 
+## Mode Latihan dari menu Bantuan
+
+Mode Latihan memakai akun dan database MySQL khusus untuk setiap sesi. Data contoh, termasuk foto yang diunggah saat latihan, dihapus saat selesai, keluar, atau putar ulang. Jika sesi ditinggalkan, sesi kedaluwarsa setelah dua jam.
+
+Untuk XAMPP lokal dengan pengaturan database bawaan, jalankan sekali dari folder proyek:
+
+    C:\xampp\php\php.exe scripts\practice.php setup-local
+
+Perintah membuat akun MySQL latihan dengan akses terbatas dan menyimpan konfigurasinya di luar folder web, secara bawaan di `C:/xampp/babyhome-practice.php`. Untuk hosting, siapkan akun MySQL tersendiri di server yang sama. Jalankan `php scripts/practice.php scope` untuk melihat pola nama database. Berikan SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, INDEX, dan REFERENCES hanya pada pola tersebut. Pasang `BH_PRACTICE_USER` dan `BH_PRACTICE_PASS` pada PHP web dan CLI, atau arahkan `BH_PRACTICE_CONFIG` ke file konfigurasi di luar web root.
+
+Jadwalkan `php /path/to/babyhome/scripts/practice.php cleanup` setiap 15 menit, tanpa perlu membuka web. Di Windows, gunakan Task Scheduler. Di Linux, gunakan cron. Jalankan dengan konfigurasi MySQL latihan yang sama seperti web.
+
 ## Aturan pengambilan stok
 
 1. **Mode Mudah** menampilkan stok per rak dan tanggal. Tekan **−1** di tanggal yang sesuai dengan kemasan. Pengambilan terakhir bisa diurungkan dalam 30 detik.

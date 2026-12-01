@@ -3,6 +3,8 @@
 Aplikasi pencatatan stok gudang untuk Jogja Baby Home.
 PHP + MySQL, tanpa framework. Cocok untuk XAMPP maupun hosting biasa.
 
+Pengembangan aplikasi ini dibantu oleh [OpenAI Codex](https://github.com/codex).
+
 ## Menjalankan di XAMPP
 
 1. Start **Apache** dan **MySQL** dari XAMPP Control Panel.

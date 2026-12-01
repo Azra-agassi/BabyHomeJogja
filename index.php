@@ -6,12 +6,10 @@ declare(strict_types=1);
  * Form POST ditangani di actions.php lalu redirect (POST-Redirect-GET).
  */
 
+require_once __DIR__ . '/app/security.php';
 if (!defined('PRACTICE_REQUEST')) {
-    session_start([
-        'cookie_httponly' => true,
-        'cookie_samesite' => 'Lax',
-        'use_strict_mode' => true,
-    ]);
+    security_headers();
+    session_start(security_session_options());
 }
 
 require_once __DIR__ . '/app/db.php';
@@ -30,15 +28,34 @@ if ($page === 'logout') {
 }
 
 if ($page === 'login') {
+    require_once __DIR__ . '/app/login_limit.php';
+    header('Cache-Control: no-store');
     $error = null;
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $method = $_SERVER['REQUEST_METHOD'];
+    if (!in_array($method, ['GET', 'HEAD', 'POST'], true)) {
+        header('Allow: GET, HEAD, POST');
+        http_response_code(405);
+        exit;
+    }
+    if ($method === 'POST') {
         verify_csrf();
-        $u = attempt_login(input('username'), (string) ($_POST['password'] ?? ''));
+        $username = input('username', '', $_POST);
+        $password = $_POST['password'] ?? null;
+        [$u, $retryAfter] = limited_login($username, static fn() =>
+            is_string($password) && strlen($password) <= 4096 ? attempt_login($username, $password) : null
+        );
         if ($u) {
             flash('success', 'Selamat datang, ' . e($u['name']) . '.');
             redirect($u['tutorial_prompt_choice'] === null ? 'index.php?page=tutorial-welcome' : 'index.php');
         }
-        $error = 'Username atau kata sandi salah.';
+        if ($retryAfter > 0) {
+            http_response_code(429);
+            header('Retry-After: ' . $retryAfter);
+            $error = 'Terlalu banyak percobaan masuk. Coba lagi dalam ' . (int) ceil($retryAfter / 60) . ' menit.';
+        } else {
+            usleep(250000);
+            $error = 'Username atau kata sandi salah.';
+        }
     }
     require __DIR__ . '/pages/login.php';
     exit;

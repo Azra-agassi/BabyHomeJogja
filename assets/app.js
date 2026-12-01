@@ -33,9 +33,13 @@
     });
   }
 
-  // Tombol kirim ganda dicegah saat submit
-  document.querySelectorAll('form[data-once]').forEach((form) => {
-    form.addEventListener('submit', () => {
+  document.querySelectorAll('form[data-once], form[data-confirm]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+      if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+        event.preventDefault();
+        return;
+      }
+      if (!form.hasAttribute('data-once') || event.defaultPrevented) return;
       const btn = form.querySelector('button[type=submit]');
       if (btn) {
         btn.disabled = true;
@@ -43,4 +47,19 @@
       }
     });
   });
+
+  const soon = document.querySelector('[data-stat=hampir]');
+  const expired = document.querySelector('[data-stat=lewat]');
+  if (soon && expired) {
+    const rows = [...document.querySelectorAll('tr[data-bucket]')];
+    const chips = document.querySelectorAll('[data-filter]');
+    const show = (filter) => {
+      rows.forEach(row => { row.hidden = filter !== 'all' && row.dataset.bucket !== filter; });
+      chips.forEach(chip => chip.classList.toggle('active', chip.dataset.filter === filter));
+    };
+    soon.textContent = rows.filter(row => row.dataset.bucket === 'hampir').length;
+    expired.textContent = rows.filter(row => row.dataset.bucket === 'lewat').length;
+    chips.forEach(chip => chip.addEventListener('click', () => show(chip.dataset.filter)));
+    show('hampir');
+  }
 })();

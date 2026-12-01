@@ -37,11 +37,15 @@ $error ??= null;
       </div>
       <div class="field">
         <label for="password">Kata sandi</label>
-        <input id="password" type="password" name="password" autocomplete="current-password" required>
+        <div class="password-field">
+          <input id="password" type="password" name="password" autocomplete="current-password" required>
+          <button class="btn" type="button" data-password-toggle aria-controls="password" aria-label="Lihat kata sandi" hidden>Lihat</button>
+        </div>
       </div>
       <button class="btn btn-primary btn-block" type="submit">Masuk</button>
     </form>
   </div>
 </div>
+<script src="<?= e(versioned_asset_url('app.js')) ?>"></script>
 </body>
 </html>

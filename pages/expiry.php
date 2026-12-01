@@ -112,19 +112,4 @@ require __DIR__ . '/../app/layout_top.php';
     Batas waspada berjalan saat ini <b><?= $expSoon ?> hari</b> dan dapat diubah di menu Pengaturan.
   </div>
 </div>
-<script>
-(() => {
-  const rows = Array.from(document.querySelectorAll('tr[data-bucket]'));
-  const chips = document.querySelectorAll('[data-filter]');
-  const show = (f) => {
-    rows.forEach(r => { r.style.display = (f === 'all' || r.dataset.bucket === f) ? '' : 'none'; });
-    chips.forEach(c => c.classList.toggle('active', c.dataset.filter === f));
-  };
-  const count = (f) => rows.filter(r => r.dataset.bucket === f).length;
-  document.querySelector('[data-stat=hampir]').textContent = count('hampir');
-  document.querySelector('[data-stat=lewat]').textContent = count('lewat');
-  chips.forEach(c => c.addEventListener('click', () => show(c.dataset.filter)));
-  show('hampir');
-})();
-</script>
 <?php require __DIR__ . '/../app/layout_bottom.php'; ?>

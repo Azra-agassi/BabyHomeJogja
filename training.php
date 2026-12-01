@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/app/practice.php';
 require_once __DIR__ . '/app/practice_guide.php';
+require_once __DIR__ . '/app/security.php';
 
-$sessionOptions = ['cookie_httponly' => true, 'cookie_samesite' => 'Lax', 'use_strict_mode' => true];
+$sessionOptions = security_session_options();
+security_headers();
 session_start($sessionOptions);
 $liveId = (int) ($_SESSION['uid'] ?? 0);
 $launch = $_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['launch']) && ($_SESSION['practice_launch'] ?? 0) >= time();

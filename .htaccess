@@ -1,0 +1,32 @@
+# Baby Home Inventory, htdocs
+RewriteEngine On
+
+# HTTPS behind the InfinityFree proxy. Keep the destination host fixed.
+# Redirect non-GET/HEAD requests without forwarding the request body.
+RewriteCond %{HTTP_HOST} ^babyhomedata\.rf\.gd$ [NC]
+RewriteCond %{HTTPS} !^on$ [NC]
+RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+RewriteCond %{HTTP:CF-Visitor} !^\{"scheme":"https"\}$
+RewriteCond %{REQUEST_METHOD} !^(GET|HEAD)$ [NC]
+RewriteRule ^ https://babyhomedata.rf.gd/index.php?page=login [R=303,L]
+
+# After the HTTPS check, change only R=302 below to R=301.
+RewriteCond %{HTTP_HOST} ^babyhomedata\.rf\.gd$ [NC]
+RewriteCond %{HTTPS} !^on$ [NC]
+RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+RewriteCond %{HTTP:CF-Visitor} !^\{"scheme":"https"\}$
+RewriteRule ^ https://babyhomedata.rf.gd%{REQUEST_URI} [R=302,L,NE]
+
+RewriteRule ^tests(?:/|$) - [F,L,NC]
+RewriteRule ^demo\.html(?:/|$) - [F,L,NC]
+RewriteRule \.md(?:/|$) - [F,L,NC]
+
+# PHP sends these headers by default. Enable this block only after verifying
+# that Header directives work on the host, then enable BABYHOME_APACHE_HEADERS.
+# <IfModule mod_headers.c>
+#   Header always set X-Frame-Options "DENY"
+#   Header always set X-Content-Type-Options "nosniff"
+#   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+#   Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+#   Header always set Strict-Transport-Security "max-age=300" "expr=%{HTTP_HOST} == 'babyhomedata.rf.gd' && (%{HTTPS} == 'on' || req('X-Forwarded-Proto') == 'https')"
+# </IfModule>

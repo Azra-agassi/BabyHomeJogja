@@ -122,7 +122,7 @@ require __DIR__ . '/../app/layout_top.php';
             </td>
             <?php if ($user['role'] === 'admin'): ?>
             <td class="right">
-              <form method="post" action="<?= e(base_url('index.php?do=batch.delete')) ?>" onsubmit="return confirm('Hapus kelompok ini beserta riwayat keluarnya?')" style="display:inline">
+              <form method="post" action="<?= e(base_url('index.php?do=batch.delete')) ?>" data-confirm="Hapus kelompok ini beserta riwayat keluarnya?" style="display:inline">
                 <?= csrf_field() ?>
                 <input type="hidden" name="id" value="<?= (int) $b['id'] ?>">
                 <button class="btn btn-sm btn-ghost" title="Hapus"><?= icon('trash', 15) ?></button>

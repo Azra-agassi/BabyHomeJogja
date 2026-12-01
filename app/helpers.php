@@ -66,7 +66,8 @@ function csrf_field(): string
 function verify_csrf(): void
 {
     $sent = $_POST['csrf'] ?? '';
-    if (!is_string($sent) || !hash_equals($_SESSION['csrf'] ?? '', $sent)) {
+    $expected = $_SESSION['csrf'] ?? '';
+    if (!is_string($sent) || !is_string($expected) || $expected === '' || !hash_equals($expected, $sent)) {
         http_response_code(403);
         exit('Sesi kedaluwarsa. Muat ulang halaman lalu coba lagi.');
     }

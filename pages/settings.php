@@ -72,7 +72,7 @@ require __DIR__ . '/../app/layout_top.php';
             <small>@<?= e($u['username']) ?> - <?= e(ucfirst($u['role'])) ?></small>
           </div>
           <?php if ((int) $u['id'] !== (int) $user['id']): ?>
-          <form method="post" action="<?= e(base_url('index.php?do=user.delete')) ?>" onsubmit="return confirm('Hapus akun ini?')">
+          <form method="post" action="<?= e(base_url('index.php?do=user.delete')) ?>" data-confirm="Hapus akun ini?">
             <?= csrf_field() ?>
             <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
             <button class="btn btn-sm btn-ghost" title="Hapus"><?= icon('trash', 15) ?></button>

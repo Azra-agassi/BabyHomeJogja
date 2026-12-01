@@ -10,12 +10,12 @@ RewriteCond %{HTTP:CF-Visitor} !^\{"scheme":"https"\}$
 RewriteCond %{REQUEST_METHOD} !^(GET|HEAD)$ [NC]
 RewriteRule ^ https://babyhomedata.rf.gd/index.php?page=login [R=303,L]
 
-# After the HTTPS check, change only R=302 below to R=301.
+# During a new rollout, use R=302 until the HTTPS check passes.
 RewriteCond %{HTTP_HOST} ^babyhomedata\.rf\.gd$ [NC]
 RewriteCond %{HTTPS} !^on$ [NC]
 RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
 RewriteCond %{HTTP:CF-Visitor} !^\{"scheme":"https"\}$
-RewriteRule ^ https://babyhomedata.rf.gd%{REQUEST_URI} [R=302,L,NE]
+RewriteRule ^ https://babyhomedata.rf.gd%{REQUEST_URI} [R=301,L,NE]
 
 RewriteRule ^tests(?:/|$) - [F,L,NC]
 RewriteRule ^demo\.html(?:/|$) - [F,L,NC]

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 const BABYHOME_PRODUCTION_HOST = 'babyhomedata.rf.gd';
-const BABYHOME_HSTS_MAX_AGE = null; // Set to 300 once production HTTPS is verified.
+const BABYHOME_HSTS_MAX_AGE = 300; // Use null during a new rollout until production HTTPS is verified.
 const BABYHOME_APACHE_HEADERS = false; // Enable only with the corresponding .htaccess block.
 const BABYHOME_TRUST_REMOTE_ADDR = false; // Enable only when hosting supplies the visitor IP here.
 

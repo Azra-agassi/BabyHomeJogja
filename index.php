@@ -67,7 +67,31 @@ if ($page === 'export') {
 }
 
 $user = require_login();
-$mode = ($_SESSION['mode'] ?? '') === 'advanced' ? 'advanced' : 'easy';
+$mode = ($_SESSION['mode'] ?? '') === 'advanced' && can('advanced') ? 'advanced' : 'easy';
+
+if ($page === 'photos' || $page === 'unit-photo') {
+    $viewingHistory = $page === 'photos' && isset($_GET['view_batch']);
+    if ($viewingHistory || $page === 'photos') {
+        require_permission($viewingHistory ? 'history' : 'receive');
+    } elseif (!can('history') && !can('receive') && !can('take')) {
+        require_permission('history');
+    }
+}
+$permission = is_string($page) ? page_permission($page) : null;
+if ($permission !== null) {
+    require_permission($permission);
+}
+if (in_array($page, ['donations', 'donation-photo', 'donation-photo-draft'], true) && defined('PRACTICE_REQUEST')) {
+    http_response_code(404);
+    exit;
+}
+if ($page === 'donation-photo' || $page === 'donation-photo-draft') {
+    $draftPhoto = $page === 'donation-photo-draft';
+    if ($draftPhoto) {
+        require_permission('donation_photo');
+    }
+    serve_donation_photo(input('token', '', $_GET), $draftPhoto, (int) $user['id']);
+}
 
 if ($page === 'receipt-photo-draft' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     serve_receipt_photo_draft(input('token', '', $_GET), (int) $user['id']);
@@ -92,12 +116,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
-$allowed = ['dashboard', 'overview', 'check', 'items', 'in', 'out', 'expiry', 'history', 'settings', 'item', 'photos', 'tutorial', 'tutorial-welcome'];
+$allowed = ['dashboard', 'overview', 'check', 'items', 'in', 'out', 'expiry', 'history', 'settings', 'item', 'photos', 'tutorial', 'tutorial-welcome', 'donations'];
 if (!in_array($page, $allowed, true)) {
     $page = 'dashboard';
 }
 
 if ($page === 'in' && $mode === 'advanced' && input('mode', '', $_GET) === 'new') {
+    require_permission('create_item');
     redirect('index.php?page=items&new=1');
 }
 

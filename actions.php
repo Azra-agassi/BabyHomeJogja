@@ -10,12 +10,34 @@ $action = $_GET['do'] ?? ($_POST['do'] ?? '');
 $isExport = ($_GET['page'] ?? '') === 'export';
 if ($isExport) {
     $action = '';
+    require_permission('export');
 } else {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         http_response_code(405);
         exit;
     }
     verify_csrf();
+}
+
+if (is_string($action) && str_starts_with($action, 'donation.')) {
+    require __DIR__ . '/app/donation_actions.php';
+    exit;
+}
+
+$permission = match ($action) {
+    'item.save' => 'create_item',
+    'item.update', 'item.toggle' => 'edit_item',
+    'item.location' => 'location',
+    'item.delete' => 'delete_item',
+    'in.save', 'receive.list' => 'receive',
+    'out.save', 'take.quick', 'take.list' => 'take',
+    'take.undo' => 'undo',
+    'photo.save', 'photo.unit.save', 'photo.draft.save' => 'photo',
+    'batch.delete', 'settings.save', 'user.save', 'user.delete', 'user.access' => 'admin',
+    default => null,
+};
+if ($permission !== null) {
+    require_permission($permission);
 }
 
 if (in_array($action, ['mode.change', 'receive.list', 'take.quick', 'take.undo', 'take.list', 'photo.save', 'photo.unit.save', 'photo.draft.save'], true)) {
@@ -50,10 +72,6 @@ switch ($action) {
             flash('error', 'Beralih ke Mode Lanjutan untuk membuat barang baru.');
             redirect('index.php?page=in');
         }
-        if ($isUpdate && $user['role'] !== 'admin') {
-            flash('error', 'Hanya admin yang dapat mengubah data barang.');
-            redirect('index.php?page=item&id=' . $id);
-        }
         $name = input('name');
         $variant = input('variant');
         $category = input('category');
@@ -72,8 +90,14 @@ switch ($action) {
         $pdo = db();
         try {
             if ($isUpdate) {
-                $st = $pdo->prepare('UPDATE items SET sku=?, name=?, variant=?, category=?, unit=?, location=?, requires_expiry=?, low_stock_threshold=?, notes=? WHERE id=?');
-                $st->execute([$sku ?: next_sku($name), $name, $variant, $category, $unit, $location, $requiresExpiry, max(0, $low), $notes, $id]);
+                $fields = [$sku ?: next_sku($name), $name, $variant, $category, $unit, $requiresExpiry, max(0, $low), $notes];
+                $locationSql = '';
+                if (can('location')) {
+                    $locationSql = ', location=?';
+                    $fields[] = $location;
+                }
+                $st = $pdo->prepare('UPDATE items SET sku=?, name=?, variant=?, category=?, unit=?, requires_expiry=?, low_stock_threshold=?, notes=?' . $locationSql . ' WHERE id=?');
+                $st->execute([...$fields, $id]);
                 if (defined('PRACTICE_REQUEST') && $st->rowCount() > 0) {
                     practice_record('rack');
                 }
@@ -87,15 +111,25 @@ switch ($action) {
                 practice_record('new');
             }
             flash('success', 'Barang <b>' . e($name) . '</b> ditambahkan. Lanjutkan dengan mencatat stok masuk.');
-            redirect('index.php?page=in&item=' . $newId);
+            redirect(can('receive') ? 'index.php?page=in&item=' . $newId : 'index.php?page=item&id=' . $newId);
         } catch (PDOException $e) {
             $msg = str_contains($e->getMessage(), 'Duplicate') ? 'Kode barang sudah dipakai. Gunakan kode lain.' : 'Gagal menyimpan barang.';
             flash('error', $msg);
             redirect('index.php?page=items');
         }
 
+    case 'item.location':
+        $id = (int) input('id');
+        $location = input('location');
+        if ($location === '' || workflow_length($location) > 60) {
+            flash('error', 'Isi lokasi dengan maksimal 60 karakter.');
+        } else {
+            db()->prepare('UPDATE items SET location=? WHERE id=?')->execute([$location, $id]);
+            flash('success', 'Lokasi barang diperbarui.');
+        }
+        redirect('index.php?page=item&id=' . $id);
+
     case 'item.delete':
-        require_admin();
         $id = filter_var(input('id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($id === false) {
             flash('error', 'Barang tidak ditemukan.');
@@ -117,10 +151,6 @@ switch ($action) {
         redirect('index.php?page=items');
 
     case 'item.toggle':
-        if ($user['role'] !== 'admin') {
-            flash('error', 'Hanya admin yang dapat menonaktifkan barang.');
-            redirect('index.php?page=items');
-        }
         $id = (int) input('id');
         db()->prepare('UPDATE items SET is_active = 1 - is_active WHERE id = ?')->execute([$id]);
         flash('success', 'Status barang diperbarui.');
@@ -234,20 +264,12 @@ switch ($action) {
 
     // ================= PENGATURAN =================
     case 'settings.save':
-        if ($user['role'] !== 'admin') {
-            flash('error', 'Hanya admin yang dapat mengubah pengaturan.');
-            redirect('index.php?page=dashboard');
-        }
         set_setting('expiry_soon_days', (string) max(1, (int) input_num('expiry_soon_days', 60)));
         set_setting('org_name', input('org_name') ?: 'Jogja Baby Home');
         flash('success', 'Pengaturan disimpan.');
         redirect('index.php?page=settings');
 
     case 'user.save':
-        if ($user['role'] !== 'admin') {
-            flash('error', 'Hanya admin yang dapat mengelola akun.');
-            redirect('index.php?page=dashboard');
-        }
         $username = strtolower(input('username'));
         $name = input('name');
         $role = input('role') === 'admin' ? 'admin' : 'petugas';
@@ -256,21 +278,43 @@ switch ($action) {
             flash('error', 'Nama, username, dan kata sandi minimal 6 karakter wajib diisi.');
             redirect('index.php?page=settings');
         }
+        $pdo = db();
+        $practice = defined('PRACTICE_REQUEST');
         try {
-            $st = db()->prepare('INSERT INTO users (name, username, password_hash, role) VALUES (?,?,?,?)');
+            if (!$practice) {
+                $pdo->beginTransaction();
+            }
+            $st = $pdo->prepare('INSERT INTO users (name, username, password_hash, role) VALUES (?,?,?,?)');
             $st->execute([$name, $username, password_hash($pass, PASSWORD_DEFAULT), $role]);
-            if (defined('PRACTICE_REQUEST')) {
+            if ($practice) {
                 practice_record('account');
+            } else {
+                if ($role === 'petugas') {
+                    replace_user_permissions($pdo, (int) $pdo->lastInsertId(), permission_templates()['warehouse'][1]);
+                }
+                $pdo->commit();
             }
             flash('success', 'Akun <b>' . e($name) . '</b> dibuat.');
-        } catch (PDOException) {
-            flash('error', 'Username sudah dipakai.');
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            flash('error', (string) $error->getCode() === '23000' ? 'Username sudah dipakai.' : 'Akun belum berhasil disimpan.');
         }
         redirect('index.php?page=settings');
 
+    case 'user.access':
+        if (defined('PRACTICE_REQUEST')) {
+            http_response_code(403);
+            exit('Pengelolaan akses tersedia di gudang utama.');
+        }
+        require __DIR__ . '/app/user_access_action.php';
+        exit;
+
     case 'user.delete':
-        if ($user['role'] !== 'admin') {
-            redirect('index.php?page=dashboard');
+        if (!defined('PRACTICE_REQUEST')) {
+            require __DIR__ . '/app/user_access_action.php';
+            exit;
         }
         $id = (int) input('id');
         if ($id === (int) $user['id']) {
@@ -288,20 +332,8 @@ switch ($action) {
         }
 }
 
-// ================= EXPORT CSV =================
+// ================= EKSPOR STOK =================
 if ($isExport) {
-    $rows = stock_summary(['only_active' => true]);
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="stok-babyhome-' . date('Ymd-Hi') . '.csv"');
-    $out = fopen('php://output', 'w');
-    fwrite($out, "\xEF\xBB\xBF"); // BOM agar Excel membaca UTF-8
-    fputcsv($out, ['Kode', 'Nama Barang', 'Varian', 'Kategori', 'Stok', 'Satuan', 'Lokasi', 'Batch', 'Kedaluwarsa Terdekat', 'Status']);
-    foreach ($rows as $r) {
-        fputcsv($out, [
-            $r['sku'], $r['name'], $r['variant'], $r['category'], (float) $r['stock'], $r['unit'],
-            $r['location'], (int) $r['batch_count'], $r['nearest_expiry'], $r['status']['label'],
-        ]);
-    }
-    fclose($out);
-    exit;
+    require __DIR__ . '/app/stock_export.php';
+    send_stock_export(stock_summary(['only_active' => true]), input('format', 'csv', $_GET));
 }

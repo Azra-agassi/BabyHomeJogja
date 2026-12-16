@@ -18,12 +18,12 @@ $cats = categories_list();
 $deleteId = filter_var(input('delete', '', $_GET), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 $deleteItem = null;
 if ($deleteId !== false) {
-    require_admin();
+    require_permission('delete_item');
     $find = db()->prepare('SELECT id, sku, name FROM items WHERE id=?');
     $find->execute([$deleteId]);
     $deleteItem = $find->fetch();
 }
-$showForm = $mode === 'advanced' && (isset($_GET['new']) || $filter === 'baru');
+$showForm = can('create_item') && $mode === 'advanced' && (isset($_GET['new']) || $filter === 'baru');
 
 require __DIR__ . '/../app/layout_top.php';
 ?>
@@ -33,10 +33,8 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="sub"><?= fmt_num(count($rows)) ?> jenis barang tercatat</div>
   </div>
   <div class="toolbar">
-    <?php if (!defined('PRACTICE_REQUEST')): ?>
-    <a class="btn btn-sm" href="<?= e(base_url('index.php?page=export')) ?>"><?= icon('download') ?> Export</a>
-    <?php endif; ?>
-    <?php if ($mode === 'advanced'): ?>
+    <?php require __DIR__ . '/../app/export_menu.php'; ?>
+    <?php if ($mode === 'advanced' && can('create_item')): ?>
     <a class="btn btn-primary btn-sm" href="<?= e(base_url('index.php?page=items&new=1')) ?>"><?= icon('plus') ?> Tambah Barang</a>
     <?php endif; ?>
   </div>
@@ -156,7 +154,7 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="empty">
       <div class="big"></div>
       Belum ada barang yang cocok.<br>
-    <?php if ($mode === 'advanced'): ?>
+    <?php if ($mode === 'advanced' && can('create_item')): ?>
       <a class="btn btn-primary btn-sm" style="margin-top:14px" href="<?= e(base_url('index.php?page=items&new=1')) ?>">Tambah barang pertama</a>
     <?php endif; ?>
     </div>
@@ -204,9 +202,9 @@ require __DIR__ . '/../app/layout_top.php';
           </td>
           <td><span class="badge <?= e($r['status']['tone']) ?>"><?= e($r['status']['label']) ?></span></td>
           <td class="right">
-            <a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=out&item=' . $r['id'])) ?>" title="Ambil stok"><?= icon('minus', 15) ?></a>
-            <a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=in&item=' . $r['id'])) ?>" title="Tambah stok"><?= icon('plus', 15) ?></a>
-            <?php if ($user['role'] === 'admin'): ?>
+            <?php if (can('take')): ?><a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=out&item=' . $r['id'])) ?>" title="Ambil stok"><?= icon('minus', 15) ?></a><?php endif; ?>
+            <?php if (can('receive')): ?><a class="btn btn-sm btn-ghost" href="<?= e(base_url('index.php?page=in&item=' . $r['id'])) ?>" title="Tambah stok"><?= icon('plus', 15) ?></a><?php endif; ?>
+            <?php if (can('delete_item')): ?>
               <a class="btn btn-sm btn-danger" href="<?= e(base_url('index.php?page=items&delete=' . (int) $r['id'] . '#konfirmasi-hapus')) ?>">Hapus barang</a>
             <?php endif; ?>
           </td>

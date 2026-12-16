@@ -49,11 +49,31 @@
 
   function visibleTarget(selector) {
     for (const candidate of selector.split(',')) {
-      const match = [...document.querySelectorAll(candidate.trim())]
-        .find(element => element.getClientRects().length > 0);
+      const match = [...document.querySelectorAll(candidate.trim())].find(element => {
+        if (element.closest('[hidden]') || !element.getClientRects().length) return false;
+        for (let node = element; node; node = node.parentElement) {
+          const parent = node.parentElement;
+          if (parent?.matches('details:not([open])') && node !== parent.querySelector(':scope > summary')) {
+            return false;
+          }
+        }
+        return getComputedStyle(element).visibility === 'visible';
+      });
       if (match) return match;
     }
     return null;
+  }
+
+  function openPracticeStock() {
+    if (!['take', 'undo'].includes(current) || config.page !== 'out' || config.mode !== 'easy') return;
+    const item = document.getElementById('barang-1');
+    if (!item) return;
+    const search = document.getElementById('find-stock');
+    if (item.closest('[hidden]') && search) {
+      search.value = 'LAT-SUSU';
+      search.dispatchEvent(new Event('input', {bubbles: true}));
+    }
+    item.open = true;
   }
 
   function selectTarget(scroll) {
@@ -97,6 +117,7 @@
       if (link.dataset.practiceChapter === step.chapter) link.setAttribute('aria-current', 'step');
       else link.removeAttribute('aria-current');
     }
+    openPracticeStock();
     selectTarget(scroll);
   }
 

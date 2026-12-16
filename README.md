@@ -24,9 +24,11 @@ atau saat MySQL belum hidup. Tidak menyimpan perubahan.
 
 ## Mode Latihan dari menu Bantuan
 
-Mode Latihan memakai akun dan database MySQL khusus untuk setiap sesi. Data contoh, termasuk foto yang diunggah saat latihan, dihapus saat selesai, keluar, atau putar ulang. Jika sesi ditinggalkan, sesi kedaluwarsa setelah dua jam.
+Secara bawaan, Mode Latihan memakai satu database SQLite per sesi di folder sementara yang berada di luar web root. PHP memerlukan `pdo_sqlite` dan akses tulis ke folder sementara. Mode ini bisa dipakai di hosting yang membatasi pembuatan database MySQL dari PHP, seperti InfinityFree.
 
-Untuk XAMPP lokal dengan pengaturan database bawaan, jalankan sekali dari folder proyek:
+Data contoh, termasuk foto yang diunggah saat latihan, dihapus saat selesai, keluar, atau putar ulang. Sesi yang ditinggalkan kedaluwarsa setelah dua jam dan dibersihkan saat sesi berikutnya dimulai. Jika server mendukung tugas terjadwal, perintah `php scripts/practice.php cleanup` bisa menjalankan pembersihan secara berkala.
+
+Untuk memakai MySQL sebagai penyimpanan latihan di XAMPP, jalankan sekali dari folder proyek:
 
     C:\xampp\php\php.exe scripts\practice.php setup-local
 

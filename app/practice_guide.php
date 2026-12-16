@@ -13,8 +13,8 @@ function practice_guide(string $role): array
         ],
         'Ambil barang' => [
             'find' => ['out', 'page=out', 'Cari barang atau rak', 'Ketik Susu Contoh atau Rak Contoh 1. Buka kartu susu, lalu cocokkan tanggal pada kemasan dengan daftar.', '#find-stock', '.take-summary'],
-            'take' => ['out', 'page=out&q=LAT-SUSU&item=1', 'Coba ambil satu', 'Pada tanggal yang masih layak, coba Ambil 1. Ambil semua dan Ambil sesuai jumlah berlaku untuk tanggal pada baris itu.', '.quick-dates .take-actions, .take-summary', null, ['take']],
-            'undo' => ['out', 'page=out&q=LAT-SUSU&item=1', 'Urungkan pengambilan', 'Tekan Urungkan dalam 30 detik. Kalau tombolnya sudah hilang, coba Ambil 1 lagi untuk memunculkannya.', '.work-undo button, .quick-dates .take-actions, .take-summary', null, ['undo']],
+            'take' => ['out', 'page=out&q=LAT-SUSU&item=1', 'Coba ambil satu', 'Di kartu Susu Contoh 400 g, tekan Ambil 1 pada salah satu tanggal yang masih layak. Jika kartunya tertutup, tekan nama barang untuk membukanya.', '#barang-1 .take-actions form:has(input[name="method"][value="one"]) button, #barang-1 .take-summary', null, ['take']],
+            'undo' => ['out', 'page=out&q=LAT-SUSU&item=1', 'Urungkan pengambilan', 'Di kartu Susu Contoh 400 g, tekan Urungkan dalam 30 detik. Jika tombolnya belum muncul atau sudah hilang, tekan Ambil 1 lagi.', '#barang-1 .work-undo button, #barang-1 .take-actions form:has(input[name="method"][value="one"]) button, #barang-1 .take-summary', null, ['undo']],
         ],
         'Cek stok' => [
             'stock' => ['check', 'page=check&q=LAT-SUSU', 'Cek sisa dan lokasi', 'Bandingkan jumlah layak pakai, lokasi rak, dan tanggal kedaluwarsa terdekat. Coba juga cari Popok Contoh.', '.stock-card, #check-query', null, ['stock']],

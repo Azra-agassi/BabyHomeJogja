@@ -7,6 +7,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/permissions.php';
+require_once __DIR__ . '/donations.php';
 
 function db(): PDO
 {
@@ -61,6 +63,8 @@ function ensure_schema(PDO $pdo): void
         run_schema($pdo);
     }
     migrate_workflows($pdo);
+    migrate_permissions($pdo);
+    migrate_donations($pdo);
     if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'tutorial_prompt_choice'")->fetch()) {
         try {
             $pdo->exec("ALTER TABLE users ADD tutorial_prompt_choice ENUM('start','later') NULL DEFAULT NULL");

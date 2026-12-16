@@ -62,4 +62,56 @@
     chips.forEach(chip => chip.addEventListener('click', () => show(chip.dataset.filter)));
     show('hampir');
   }
+  const accessForm = document.querySelector('[data-access-form]');
+  if (accessForm) {
+    const presets = JSON.parse(accessForm.dataset.templates);
+    const dependencies = JSON.parse(accessForm.dataset.dependencies);
+    const template = accessForm.querySelector('[data-access-template]');
+    const feedback = accessForm.querySelector('[data-access-feedback]');
+    const role = accessForm.elements.namedItem('role');
+    const boxes = new Map([...accessForm.querySelectorAll('[name="permissions[]"]')].map(box => [box.value, box]));
+    const options = accessForm.querySelectorAll('[data-access-options]');
+
+    function showRole() {
+      options.forEach(element => { element.hidden = role.value === 'admin'; });
+    }
+
+    function syncTemplate() {
+      const selected = [...boxes].filter(([, box]) => box.checked).map(([key]) => key);
+      template.value = Object.keys(presets).find(name =>
+        presets[name].length === selected.length && selected.every(key => presets[name].includes(key))
+      ) || '';
+    }
+
+    template.addEventListener('change', () => {
+      if (!template.value) return;
+      boxes.forEach((box, key) => { box.checked = presets[template.value].includes(key); });
+      feedback.textContent = '';
+    });
+    accessForm.addEventListener('change', event => {
+      if (event.target === role) showRole();
+      if (event.target.name !== 'permissions[]') return;
+      const turnedOff = [];
+      if (event.target.checked) {
+        for (const key of dependencies[event.target.value] || []) boxes.get(key).checked = true;
+      } else {
+        for (const [key, required] of Object.entries(dependencies)) {
+          const box = boxes.get(key);
+          if (box.checked && required.some(dep => !boxes.get(dep).checked)) {
+            box.checked = false;
+            turnedOff.push(box.closest('label').textContent.trim());
+          }
+        }
+      }
+      feedback.textContent = turnedOff.length ? 'Izin yang ikut dinonaktifkan adalah ' + turnedOff.join(', ') + '.' : '';
+      syncTemplate();
+    });
+    accessForm.addEventListener('reset', () => setTimeout(() => {
+      feedback.textContent = '';
+      showRole();
+      syncTemplate();
+    }));
+    showRole();
+    syncTemplate();
+  }
 })();

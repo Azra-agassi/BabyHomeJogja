@@ -51,8 +51,8 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="sub"><?= e($item['variant'] ?: $item['category']) ?> - <span class="mono"><?= e($item['sku']) ?></span></div>
   </div>
   <div class="toolbar">
-    <a class="btn btn-sm" href="<?= e(base_url('index.php?page=in&item=' . $item['id'])) ?>"><?= icon('in') ?> Barang Masuk</a>
-    <a class="btn btn-primary btn-sm" href="<?= e(base_url('index.php?page=out&item=' . $item['id'])) ?>"><?= icon('out') ?> Barang Keluar</a>
+    <?php if (can('receive')): ?><a class="btn btn-sm" href="<?= e(base_url('index.php?page=in&item=' . $item['id'])) ?>"><?= icon('in') ?> Barang Masuk</a><?php endif; ?>
+    <?php if (can('take')): ?><a class="btn btn-primary btn-sm" href="<?= e(base_url('index.php?page=out&item=' . $item['id'])) ?>"><?= icon('out') ?> Barang Keluar</a><?php endif; ?>
   </div>
 </div>
 
@@ -97,7 +97,7 @@ require __DIR__ . '/../app/layout_top.php';
             <th>Kedaluwarsa</th>
             <th class="right">Awal</th>
             <th class="right">Sisa</th>
-            <th>Sumber</th>
+            <?php if (can('history')): ?><th>Sumber</th><?php endif; ?>
             <?php if ($user['role'] === 'admin'): ?><th></th><?php endif; ?>
           </tr>
         </thead>
@@ -116,10 +116,12 @@ require __DIR__ . '/../app/layout_top.php';
             </td>
             <td class="right mono"><?= fmt_num((float) $b['qty_in']) ?></td>
             <td class="right num"><?= fmt_num((float) $b['qty_remaining']) ?></td>
+            <?php if (can('history')): ?>
             <td>
               <span class="pill-tag"><?= e($b['source']) ?></span>
               <?php if ($b['note']): ?><div style="font-size:11px;color:var(--muted-2);margin-top:3px"><?= e($b['note']) ?></div><?php endif; ?>
             </td>
+            <?php endif; ?>
             <?php if ($user['role'] === 'admin'): ?>
             <td class="right">
               <form method="post" action="<?= e(base_url('index.php?do=batch.delete')) ?>" data-confirm="Hapus kelompok ini beserta riwayat keluarnya?" style="display:inline">
@@ -137,6 +139,7 @@ require __DIR__ . '/../app/layout_top.php';
     <?php endif; ?>
   </div>
 
+  <?php if (can('history')): ?>
   <div class="card">
     <div class="card-head"><div><h2>Riwayat Keluar</h2><div class="hint">20 transaksi terakhir</div></div></div>
     <div class="card-body" style="display:flex;flex-direction:column;gap:2px">
@@ -153,9 +156,10 @@ require __DIR__ . '/../app/layout_top.php';
       <?php endforeach; ?>
     </div>
   </div>
+  <?php endif; ?>
 </div>
 
-<?php if ($user['role'] === 'admin'): ?>
+<?php if (can('edit_item')): ?>
 <div class="card">
   <div class="card-head"><div><h2>Data Barang</h2><div class="hint">Perubahan di sini tidak memengaruhi stok.</div></div>
     <form method="post" action="<?= e(base_url('index.php?do=item.toggle')) ?>">
@@ -184,6 +188,7 @@ require __DIR__ . '/../app/layout_top.php';
           <?php endforeach; ?>
         </select>
       </div>
+      <?php if (can('location')): ?>
       <div class="field">
         <label for="item-location">Lokasi rak</label>
         <input id="item-location" type="text" name="location" maxlength="60" list="item-racks" value="<?= e($item['location']) ?>" placeholder="Contoh: Rak 1">
@@ -192,6 +197,7 @@ require __DIR__ . '/../app/layout_top.php';
         </datalist>
         <p class="pick-muted">Pilih rak yang sudah ada atau ketik nama rak baru.</p>
       </div>
+      <?php endif; ?>
       <div class="field"><label>Kode barang</label><input type="text" name="sku" value="<?= e($item['sku']) ?>"></div>
       <div class="field"><label>Batas stok menipis</label><input type="number" name="low_stock_threshold" min="0" value="<?= (int) $item['low_stock_threshold'] ?>"></div>
       <div class="field"><label>Catatan</label><input type="text" name="notes" value="<?= e($item['notes']) ?>"></div>
@@ -207,5 +213,21 @@ require __DIR__ . '/../app/layout_top.php';
     </div>
   </form>
 </div>
+<?php endif; ?>
+<?php if (can('location') && !can('edit_item')): ?>
+<section class="card">
+  <div class="card-head"><h2>Lokasi penyimpanan</h2></div>
+  <form class="card-body" method="post" action="?do=item.location" data-once>
+    <?= csrf_field() ?>
+    <input type="hidden" name="id" value="<?= (int) $item['id'] ?>">
+    <label class="field">Lokasi rak
+      <input name="location" list="item-racks" maxlength="60" required value="<?= e($item['location']) ?>">
+    </label>
+    <datalist id="item-racks">
+      <?php foreach (locations_list() as $rack): ?><option value="<?= e($rack) ?>"><?php endforeach; ?>
+    </datalist>
+    <div class="form-actions"><button class="btn btn-primary">Simpan lokasi</button></div>
+  </form>
+</section>
 <?php endif; ?>
 <?php require __DIR__ . '/../app/layout_bottom.php'; ?>

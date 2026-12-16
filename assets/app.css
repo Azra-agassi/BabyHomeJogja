@@ -130,6 +130,26 @@ p{margin:0}
 /* ---------- Cards ---------- */
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .page-head h1{font-size:22px}
+.export-menu{position:relative}
+.export-menu>summary{list-style:none;cursor:pointer}
+.export-menu>summary::-webkit-details-marker{display:none}
+.export-menu-options{position:absolute;top:calc(100% + 6px);inset-inline-end:0;z-index:10;display:grid;gap:4px;padding:6px;background:var(--panel,#fff);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 20px #4b163320;white-space:nowrap}
+.export-menu-options .btn{justify-content:flex-start}
+.permission-groups:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:14px;margin:18px 0}
+.permission-groups fieldset{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px}
+.permission-groups legend{font-weight:650;padding:0 6px}
+.permission-groups label{display:flex;align-items:center;gap:8px;padding:6px 0}
+.permission-groups input{accent-color:var(--brand);flex:none}
+.donation-list,.donation-gallery{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.donation-gallery{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr))}
+.donation-gallery img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:var(--panel-2);border-radius:8px}
+.donation-gallery .btn{margin-top:6px}
+.donation-photo-input{min-width:0;border:1px solid var(--line);padding:14px;border-radius:10px;margin-top:14px}
+.donation-photo-input legend{padding:0 6px;font-weight:650}
+.donation-list article .btn{margin-top:10px}
+.page-donations .toolbar{align-items:end}
+[data-access-form] [data-access-options][hidden]{display:none}
+@media(max-width:600px){.export-menu-options{inset-inline-start:0;inset-inline-end:auto}}
 .page-head .sub{color:var(--muted);font-size:13px;margin-top:4px}
 
 .card{
@@ -571,10 +591,11 @@ select{background-position:calc(100% - 16px) center,calc(100% - 11px) center}
 .unit-photo-card h3{font-size:15px}
 .unit-photo-form{display:grid;justify-items:start;gap:8px}
 .unit-photo-controls{display:flex;flex-wrap:wrap;gap:8px}
+.photo-input-button{position:relative;overflow:hidden}
 .unit-photo-controls .photo-input-button{
-  display:inline-flex;position:relative;align-items:center;justify-content:center;flex:1 0 126px;
+  display:inline-flex;align-items:center;justify-content:center;flex:1 0 126px;
   gap:7px;min-height:44px;height:44px;padding:0 10px;font-size:13px;line-height:1;
-  cursor:pointer;overflow:hidden;
+  cursor:pointer;
 }
 .unit-photo-controls .photo-input-button .ico{flex:none}
 .photo-input-button input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0!important;opacity:0;cursor:pointer}

@@ -17,7 +17,7 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="sub">Kelompok stok yang perlu segera dipakai sebelum tanggal kedaluwarsanya.</div>
   </div>
   <div class="toolbar">
-    <a class="btn btn-sm" href="<?= e(base_url('index.php?page=export')) ?>"><?= icon('download') ?> Export</a>
+    <?php require __DIR__ . '/../app/export_menu.php'; ?>
   </div>
 </div>
 

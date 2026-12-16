@@ -9,7 +9,7 @@ if (!$readOnly && !$result) {
 }
 $title = $readOnly ? 'Dokumentasi penerimaan' : 'Foto satuan barang';
 $batchIds = $readOnly ? [$viewBatch] : ($result['batches'] ?? []);
-$reviewOnly = $readOnly || !empty($result['inline_photos']);
+$reviewOnly = $readOnly || !can('photo') || !empty($result['inline_photos']);
 $batches = [];
 if ($batchIds) {
     $marks = implode(',', array_fill(0, count($batchIds), '?'));

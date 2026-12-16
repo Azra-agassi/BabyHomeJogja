@@ -18,7 +18,7 @@ foreach ($items as $item) {
     $byShelf[trim($item['location']) ?: 'Lokasi belum dicatat'][] = $item;
 }
 uksort($byShelf, 'strnatcasecmp');
-$undo = $_SESSION['undo_take'] ?? [];
+$undo = can('undo') ? ($_SESSION['undo_take'] ?? []) : [];
 $feedback = $_SESSION['quick_feedback'] ?? [];
 unset($_SESSION['quick_feedback']);
 $takeFields = function (int $id, string $date, string $version, string $method) use ($q): void {

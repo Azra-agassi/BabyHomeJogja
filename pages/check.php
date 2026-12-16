@@ -42,8 +42,8 @@ require __DIR__ . '/../app/layout_top.php';
         <?php if ($item['usable_expiry']): ?><div class="stock-expiry"><dt>Kedaluwarsa terdekat</dt><dd><?= e(fmt_date($item['usable_expiry'])) ?></dd></div><?php endif; ?>
       </dl>
       <div><span class="badge <?= e($item['status']['tone']) ?>"><?= e($item['status']['label']) ?></span></div>
-      <a class="btn btn-primary" href="<?= e(base_url($mode === 'easy' ? 'index.php?page=out&q=' . rawurlencode($item['sku']) : 'index.php?page=item&id=' . (int) $item['id'])) ?>">
-        <?= $mode === 'easy' ? 'Lihat barang di rak' : 'Lihat rincian' ?> <?= icon('arrow', 16) ?>
+      <a class="btn btn-primary" href="<?= e(base_url($mode === 'easy' && can('take') ? 'index.php?page=out&q=' . rawurlencode($item['sku']) : 'index.php?page=item&id=' . (int) $item['id'])) ?>">
+        <?= $mode === 'easy' && can('take') ? 'Lihat barang di rak' : 'Lihat rincian' ?> <?= icon('arrow', 16) ?>
       </a>
     </article>
   <?php endforeach; ?>

@@ -8,7 +8,7 @@ $attention = array_slice(array_values(array_filter(
     stock_summary(['only_active' => true]),
     fn($item) => in_array($item['status']['key'], ['lewat', 'hampir', 'menipis', 'kosong'], true)
 )), 0, 6);
-$activity = recent_activity(7);
+$activity = can('history') ? recent_activity(7) : [];
 $expSoon = setting_int('expiry_soon_days', DEFAULT_EXPIRY_SOON_DAYS);
 $weekCounts = [];
 foreach (db()->query("SELECT expiry_date, COUNT(*) c FROM batches WHERE qty_remaining > 0 AND expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 DAY) GROUP BY expiry_date") as $batch) {
@@ -24,8 +24,8 @@ require __DIR__ . '/../app/layout_top.php';
     <p class="sub">Pantau stok, tanggal kedaluwarsa, dan aktivitas gudang.</p>
   </div>
   <div class="toolbar">
-    <a class="btn" href="<?= e(base_url('index.php?page=export')) ?>"><?= icon('download', 16) ?> Ekspor CSV</a>
-    <a class="btn btn-primary" href="<?= e(base_url('index.php?page=in')) ?>"><?= icon('plus', 16) ?> Terima barang</a>
+    <?php require __DIR__ . '/../app/export_menu.php'; ?>
+    <?php if (can('receive')): ?><a class="btn btn-primary" href="<?= e(base_url('index.php?page=in')) ?>"><?= icon('plus', 16) ?> Terima barang</a><?php endif; ?>
   </div>
 </div>
 
@@ -68,6 +68,7 @@ require __DIR__ . '/../app/layout_top.php';
     </div>
   </section>
 
+  <?php if (can('stock')): ?>
   <section class="card">
     <div class="card-head">
       <h2>Perlu diperiksa</h2>
@@ -90,8 +91,10 @@ require __DIR__ . '/../app/layout_top.php';
       <?php endforeach; ?>
     </div>
   </section>
+  <?php endif; ?>
 </div>
 
+<?php if (can('history')): ?>
 <section class="card overview-activity">
   <div class="card-head">
     <h2>Aktivitas Terbaru</h2>
@@ -118,4 +121,5 @@ require __DIR__ . '/../app/layout_top.php';
     </div>
   <?php endif; ?>
 </section>
+<?php endif; ?>
 <?php require __DIR__ . '/../app/layout_bottom.php'; ?>

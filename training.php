@@ -17,7 +17,7 @@ session_write_close();
 
 $owner = null;
 if ($liveId > 0) {
-    $find = live_db()->prepare('SELECT id, role FROM users WHERE id=?');
+    $find = live_db()->prepare('SELECT id, role FROM users WHERE id=? AND account_active=1');
     $find->execute([$liveId]);
     $owner = $find->fetch() ?: null;
 }

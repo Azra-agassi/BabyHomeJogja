@@ -16,9 +16,20 @@ function current_user(): ?array
     if (!$id) {
         return $cache = null;
     }
-    $st = db()->prepare('SELECT id, name, username, role, tutorial_prompt_choice FROM users WHERE id = ?');
+    $practice = defined('PRACTICE_REQUEST');
+    $fields = 'id, name, username, role, tutorial_prompt_choice';
+    $st = db()->prepare($practice
+        ? "SELECT $fields FROM users WHERE id = ?"
+        : "SELECT $fields, permissions_configured FROM users WHERE id = ? AND account_active=1");
     $st->execute([$id]);
-    return $cache = $st->fetch() ?: null;
+    $user = $st->fetch();
+    if (!$user) {
+        return $cache = null;
+    }
+    $user['permissions'] = !$practice && $user['role'] === 'petugas' && $user['permissions_configured']
+        ? normalize_permissions(load_user_permissions(db(), (int) $id))
+        : legacy_permissions();
+    return $cache = $user;
 }
 
 function require_login(): array
@@ -42,7 +53,7 @@ function require_admin(): array
 
 function attempt_login(string $username, string $password): ?array
 {
-    $st = db()->prepare('SELECT * FROM users WHERE username = ?');
+    $st = db()->prepare('SELECT * FROM users WHERE username = ? AND account_active=1');
     $st->execute([strtolower(trim($username))]);
     $u = $st->fetch();
     if (!$u || !password_verify($password, $u['password_hash'])) {

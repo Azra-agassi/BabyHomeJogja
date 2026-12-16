@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/practice_sqlite.php';
 
 const PRACTICE_DURATION = 7200;
 
@@ -18,6 +19,11 @@ function practice_config_path(): string
 function practice_user(): string
 {
     return 'bhp_' . substr(hash('sha256', DB_NAME), 0, 8);
+}
+
+function practice_uses_sqlite(): bool
+{
+    return !getenv('BH_PRACTICE_USER') && !is_readable(practice_config_path());
 }
 
 function practice_connection(): PDO
@@ -60,6 +66,9 @@ function practice_connection(): PDO
 
 function practice_schema_time(string $schema): ?int
 {
+    if (str_starts_with($schema, 'sqlite_')) {
+        return practice_sqlite_time($schema);
+    }
     $pattern = '/\A' . practice_prefix() . '([0-9]{10})_[a-f0-9]{24}\z/';
     if (strcasecmp($schema, DB_NAME) === 0 || !preg_match($pattern, $schema, $matches)) {
         return null;
@@ -82,6 +91,10 @@ function practice_unlock(string $schema): void
 
 function practice_remove(string $schema): void
 {
+    if (str_starts_with($schema, 'sqlite_')) {
+        practice_sqlite_remove($schema);
+        return;
+    }
     if (practice_schema_time($schema) === null || !practice_lock($schema)) {
         throw new RuntimeException('Basis data latihan tidak dapat dibersihkan.');
     }
@@ -95,6 +108,9 @@ function practice_remove(string $schema): void
 function practice_cleanup(?int $now = null): int
 {
     $now ??= time();
+    if (practice_uses_sqlite()) {
+        return practice_sqlite_cleanup($now);
+    }
     $connection = practice_connection();
     $schemas = $connection->query('SHOW DATABASES')->fetchAll(PDO::FETCH_COLUMN);
     $removed = 0;
@@ -115,6 +131,9 @@ function practice_cleanup(?int $now = null): int
 
 function practice_open(string $schema): PDO
 {
+    if (str_starts_with($schema, 'sqlite_')) {
+        return practice_sqlite_open($schema);
+    }
     if (practice_schema_time($schema) === null || !practice_lock($schema)) {
         throw new RuntimeException('Sesi latihan tidak tersedia.');
     }
@@ -136,6 +155,9 @@ function practice_db(): PDO
 
 function practice_create(array $user): string
 {
+    if (practice_uses_sqlite()) {
+        return practice_sqlite_create($user);
+    }
     $schema = practice_prefix() . time() . '_' . bin2hex(random_bytes(12));
     $db = practice_connection();
     if (!practice_lock($schema)) {

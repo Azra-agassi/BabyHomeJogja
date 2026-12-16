@@ -75,58 +75,63 @@ function receive_list(string $token, int $userId, array $rows, string $commonSou
     }
     $request = $receivedDate === '' ? [$rows, $commonSource] : [$rows, $commonSource, $defaultReceived];
     return record_operation($token, $userId, 'receive', $request, function ($pdo) use ($rows, $commonSource, $userId, $defaultReceived) {
-        $byId = $pdo->prepare('SELECT id FROM items WHERE id=? AND is_active=1 FOR UPDATE');
-        $addBatch = $pdo->prepare('INSERT INTO batches (item_id,qty_in,qty_remaining,received_at,expiry_date,source,note,created_by) VALUES (?,?,?,?,?,?,?,?)');
-        $receivedBatches = [];
-        foreach ($rows as $index => $row) {
-            if (!is_array($row)) {
-                throw new WorkflowError('Isi rincian barang pada baris ini.', $index);
-            }
-            $received = array_key_exists('received_at', $row)
-                ? parse_date(input('received_at', '', $row))
-                : $defaultReceived;
-            if ($received === null) {
-                throw new WorkflowError('Isi tanggal terima yang valid pada baris ini.', $index);
-            }
-            $qty = workflow_quantity($row);
-            if ($qty === null) {
-                throw new WorkflowError('Masukkan jumlah lebih dari 0.', $index);
-            }
-            $expiry = null;
-            if (input('undated', '', $row) !== '1') {
-                $expiry = parse_date(input('expiry', '', $row));
-                if ($expiry === null) {
-                    throw new WorkflowError('Isi tanggal atau pilih Tanpa tanggal kedaluwarsa.', $index);
-                }
-            }
-            $source = input('source', '', $row) ?: $commonSource;
-            if ($source === '' || workflow_length($source) > 80) {
-                throw new WorkflowError('Isi sumber barang dengan maksimal 80 karakter.', $index);
-            }
-            $note = input('note', '', $row);
-            if (workflow_length($note) > 255) {
-                throw new WorkflowError('Catatan penerimaan maksimal 255 karakter.', $index);
-            }
-            $itemId = filter_var(input('item', '', $row), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($itemId === false) {
-                throw new WorkflowError('Pilih barang yang sudah terdaftar. Barang baru dibuat di Mode Lanjutan.', $index);
-            }
-            $byId->execute([$itemId]);
-            if (!$byId->fetchColumn()) {
-                throw new WorkflowError('Pilih barang yang masih aktif.', $index);
-            }
-            $addBatch->execute([$itemId, $qty, $qty, $received, $expiry, $source, $note, $userId]);
-            $batchId = (int) $pdo->lastInsertId();
-            $photoList = input('photos', '[]', $row);
-            $photos = json_decode($photoList, true);
-            if (isset($row['photos']) && !is_string($row['photos'])) {
-                $photos = null;
-            }
-            attach_receipt_photos($pdo, $batchId, $itemId, $userId, (int) ceil($qty), $photos, $index);
-            $receivedBatches[] = $batchId;
-        }
-        return ['batches' => $receivedBatches, 'count' => count($rows), 'inline_photos' => true];
+        return insert_received_batches($pdo, $userId, $rows, $commonSource, $defaultReceived);
     });
+}
+
+function insert_received_batches(PDO $pdo, int $userId, array $rows, string $commonSource, string $defaultReceived): array
+{
+    $byId = $pdo->prepare('SELECT id FROM items WHERE id=? AND is_active=1 FOR UPDATE');
+    $addBatch = $pdo->prepare('INSERT INTO batches (item_id,qty_in,qty_remaining,received_at,expiry_date,source,note,created_by) VALUES (?,?,?,?,?,?,?,?)');
+    $receivedBatches = [];
+    foreach ($rows as $index => $row) {
+        if (!is_array($row)) {
+            throw new WorkflowError('Isi rincian barang pada baris ini.', $index);
+        }
+        $received = array_key_exists('received_at', $row)
+            ? parse_date(input('received_at', '', $row))
+            : $defaultReceived;
+        if ($received === null) {
+            throw new WorkflowError('Isi tanggal terima yang valid pada baris ini.', $index);
+        }
+        $qty = workflow_quantity($row);
+        if ($qty === null) {
+            throw new WorkflowError('Masukkan jumlah lebih dari 0.', $index);
+        }
+        $expiry = null;
+        if (input('undated', '', $row) !== '1') {
+            $expiry = parse_date(input('expiry', '', $row));
+            if ($expiry === null) {
+                throw new WorkflowError('Isi tanggal atau pilih Tanpa tanggal kedaluwarsa.', $index);
+            }
+        }
+        $source = input('source', '', $row) ?: $commonSource;
+        if ($source === '' || workflow_length($source) > 80) {
+            throw new WorkflowError('Isi sumber barang dengan maksimal 80 karakter.', $index);
+        }
+        $note = input('note', '', $row);
+        if (workflow_length($note) > 255) {
+            throw new WorkflowError('Catatan penerimaan maksimal 255 karakter.', $index);
+        }
+        $itemId = filter_var(input('item', '', $row), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($itemId === false) {
+            throw new WorkflowError('Pilih barang yang sudah terdaftar. Barang baru dibuat di Mode Lanjutan.', $index);
+        }
+        $byId->execute([$itemId]);
+        if (!$byId->fetchColumn()) {
+            throw new WorkflowError('Pilih barang yang masih aktif.', $index);
+        }
+        $addBatch->execute([$itemId, $qty, $qty, $received, $expiry, $source, $note, $userId]);
+        $batchId = (int) $pdo->lastInsertId();
+        $photoList = input('photos', '[]', $row);
+        $photos = json_decode($photoList, true);
+        if (isset($row['photos']) && !is_string($row['photos'])) {
+            $photos = null;
+        }
+        attach_receipt_photos($pdo, $batchId, $itemId, $userId, (int) ceil($qty), $photos, $index);
+        $receivedBatches[] = $batchId;
+    }
+    return ['batches' => $receivedBatches, 'count' => count($rows), 'inline_photos' => true];
 }
 
 /** Group physical stock by the date printed on the package. */

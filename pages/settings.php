@@ -8,7 +8,10 @@ if ($user['role'] !== 'admin') {
     redirect('index.php');
 }
 
-$users = db()->query('SELECT id, name, username, role, created_at FROM users ORDER BY id')->fetchAll();
+$practice = defined('PRACTICE_REQUEST');
+$accessFields = $practice ? '' : ', account_active, permissions_configured';
+$users = db()->query('SELECT id, name, username, role, created_at' . $accessFields . ' FROM users ORDER BY id')->fetchAll();
+$accessId = $practice ? 0 : (int) input('access', '', $_GET);
 $expSoon = setting_int('expiry_soon_days', DEFAULT_EXPIRY_SOON_DAYS);
 $org = setting('org_name', 'Jogja Baby Home');
 
@@ -20,6 +23,12 @@ require __DIR__ . '/../app/layout_top.php';
     <div class="sub">Preferensi aplikasi dan akun pengguna.</div>
   </div>
 </div>
+
+<?php foreach ($users as $account): ?>
+  <?php if ((int) $account['id'] === $accessId): ?>
+    <?php require __DIR__ . '/../app/access_form.php'; ?>
+  <?php endif; ?>
+<?php endforeach; ?>
 
 <?php if (!defined('PRACTICE_REQUEST')): ?>
 <section class="card card-body tutorial-settings">
@@ -71,13 +80,17 @@ require __DIR__ . '/../app/layout_top.php';
             <b><?= e($u['name']) ?></b>
             <small>@<?= e($u['username']) ?> - <?= e(ucfirst($u['role'])) ?></small>
           </div>
+          <?php if (!$practice): ?>
+            <?php if (!$u['account_active']): ?><span class="pill-tag">Nonaktif</span><?php endif; ?>
+            <a class="btn btn-sm" href="?page=settings&amp;access=<?= (int) $u['id'] ?>#hak-akses">Atur hak akses</a>
+          <?php endif; ?>
           <?php if ((int) $u['id'] !== (int) $user['id']): ?>
           <form method="post" action="<?= e(base_url('index.php?do=user.delete')) ?>" data-confirm="Hapus akun ini?">
             <?= csrf_field() ?>
             <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
             <button class="btn btn-sm btn-ghost" title="Hapus"><?= icon('trash', 15) ?></button>
           </form>
-          <?php else: ?>
+          <?php elseif ((int) $u['id'] === (int) $user['id']): ?>
             <span class="pill-tag">Anda</span>
           <?php endif; ?>
         </div>
@@ -87,7 +100,7 @@ require __DIR__ . '/../app/layout_top.php';
 </div>
 
 <div class="card">
-  <div class="card-head"><div><h2>Tambah Akun</h2><div class="hint">Admin bisa mencatat, mengubah, dan menghapus. Petugas hanya mencatat pergerakan stok.</div></div></div>
+  <div class="card-head"><div><h2>Tambah Akun</h2><div class="hint">Akun petugas baru mulai dengan pengaturan Petugas Gudang.</div></div></div>
   <form class="card-body" method="post" action="<?= e(base_url('index.php?do=user.save')) ?>" data-once autocomplete="off">
     <?= csrf_field() ?>
     <div class="form-grid">

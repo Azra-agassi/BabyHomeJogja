@@ -7,7 +7,7 @@ $user = $user ?? require_login();
 $mode = $mode ?? 'easy';
 $page = $page ?? 'dashboard';
 $title = $title ?? 'Beranda';
-$home = $mode === 'easy' ? 'dashboard' : 'overview';
+$home = $mode === 'advanced' && can('summary') ? 'overview' : 'dashboard';
 $activePage = $page === 'photos' ? 'in' : ($page === 'item' ? 'items' : $page);
 $brandUrl = base_url('assets/jogja-baby-home.png');
 $navigation = [
@@ -29,6 +29,7 @@ if ($mode === 'advanced') {
     }
 }
 if (!defined('PRACTICE_REQUEST')) {
+    $navigation['Gudang']['donations'] = ['Donasi', 'in'];
     $navigation['Panduan']['tutorial'] = ['Bantuan', 'help'];
 }
 ?>
@@ -51,6 +52,7 @@ if (!defined('PRACTICE_REQUEST')) {
 
     <nav class="nav" aria-label="Menu gudang">
       <?php foreach ($navigation as $label => $group): ?>
+        <?php $group = array_filter($group, 'can_open_page', ARRAY_FILTER_USE_KEY); if (!$group) continue; ?>
         <div class="nav-label"><?= e($label) ?></div>
         <?php foreach ($group as $key => [$label, $symbol]): ?>
           <a class="nav-item <?= $activePage === $key ? 'active' : '' ?>" href="<?= e(base_url('index.php?page=' . $key)) ?>" <?= $activePage === $key ? 'aria-current="page"' : '' ?>>
@@ -78,11 +80,14 @@ if (!defined('PRACTICE_REQUEST')) {
       <button aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false" class="icon-btn only-mobile" type="button" data-menu-toggle><?= icon('menu') ?></button>
       <img class="mobile-brand" src="<?= e($brandUrl) ?>" width="32" height="30" alt="">
       <span class="current-mode"><?= $mode === 'easy' ? 'Mode Mudah' : 'Mode Lanjutan' ?></span>
+<?php if (can('stock')): ?>
       <form class="search" method="get" action="<?= e(base_url('index.php')) ?>">
         <input type="hidden" name="page" value="check">
         <span class="search-ico"><?= icon('search') ?></span>
         <input type="search" name="q" aria-label="Cari stok" placeholder="Cari stok" value="<?= e(input('q', '', $_GET)) ?>">
       </form>
+<?php endif; ?>
+<?php if (can('advanced')): ?>
       <form class="mode-switch" method="post" action="<?= e(base_url('index.php?do=mode.change')) ?>">
         <?= csrf_field() ?>
         <input type="hidden" name="page" value="<?= e($page) ?>">
@@ -90,6 +95,7 @@ if (!defined('PRACTICE_REQUEST')) {
           <?= $mode === 'easy' ? 'Mode Lanjutan' : 'Kembali ke Mode Mudah' ?>
         </button>
       </form>
+<?php endif; ?>
     </header>
 
     <div class="content">

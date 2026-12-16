@@ -20,14 +20,24 @@ try {
     switch ($action) {
         case 'mode.change':
             $next = input('mode') === 'advanced' ? 'advanced' : 'easy';
+            if ($next === 'advanced') {
+                require_permission('advanced');
+            }
             $_SESSION['mode'] = $next;
             $page = input('page');
             if (!in_array($page, ['in', 'out', 'check'], true)) {
                 $page = $next === 'advanced' ? 'overview' : 'dashboard';
             }
-            redirect('index.php?page=' . $page);
+            redirect(can_open_page($page) ? 'index.php?page=' . $page : 'index.php');
 
         case 'receive.list':
+            if (!can('photo')) {
+                foreach ($rows as $row) {
+                    if (is_array($row) && input('photos', '[]', $row) !== '[]') {
+                        require_permission('photo');
+                    }
+                }
+            }
             $result = receive_list($token, $userId, $rows, $source, $receivedDate);
             $_SESSION['received_list'] = $result;
             if (defined('PRACTICE_REQUEST')) {
@@ -46,7 +56,7 @@ try {
             $st = db()->prepare('SELECT created_at, reversed_at FROM stock_operations WHERE id=?');
             $st->execute([$token]);
             $operation = $st->fetch();
-            if (!$replayed && $operation['reversed_at'] === null && (int) $operation['created_at'] + 30 > time()) {
+            if (can('undo') && !$replayed && $operation['reversed_at'] === null && (int) $operation['created_at'] + 30 > time()) {
                 $_SESSION['undo_take'] = ['token' => $token, 'id' => $result['id'], 'until' => (int) $operation['created_at'] + 30];
             }
             $_SESSION['quick_feedback'] = [
@@ -129,7 +139,7 @@ try {
         flash('error', e($message));
     }
     $target = match ($action) {
-        'receive.list' => 'index.php?page=in',
+        'receive.list' => 'index.php?page=in&kind=other',
         'photo.save' => 'index.php?page=photos',
         'photo.unit.save' => $photoPage,
         default => $listUrl . $anchor,

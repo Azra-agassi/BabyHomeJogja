@@ -10,11 +10,15 @@ declare(strict_types=1);
 define('APP_NAME', 'Baby Home Inventory');
 define('APP_SHORT', 'BH');
 
-define('DB_HOST', getenv('BH_DB_HOST') ?: '127.0.0.1');
-define('DB_PORT', getenv('BH_DB_PORT') ?: '3306');
-define('DB_NAME', getenv('BH_DB_NAME') ?: 'babyhome_inventory');
-define('DB_USER', getenv('BH_DB_USER') ?: 'root');
-define('DB_PASS', getenv('BH_DB_PASS') ?: '');
+if (is_file(__DIR__ . '/config.local.php')) {
+    require_once __DIR__ . '/config.local.php';
+} else {
+    define('DB_HOST', getenv('BH_DB_HOST') ?: '127.0.0.1');
+    define('DB_PORT', getenv('BH_DB_PORT') ?: '3306');
+    define('DB_NAME', getenv('BH_DB_NAME') ?: 'babyhome_inventory');
+    define('DB_USER', getenv('BH_DB_USER') ?: 'root');
+    define('DB_PASS', getenv('BH_DB_PASS') ?: '');
+}
 
 define('APP_TIMEZONE', 'Asia/Jakarta');
 

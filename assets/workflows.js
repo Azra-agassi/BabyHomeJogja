@@ -136,6 +136,77 @@
     return new File([image], 'barang.jpg', {type: 'image/jpeg'});
   }
 
+  for (const picker of document.querySelectorAll('[data-donation-photos]')) {
+    const ownerForm = picker.closest('form');
+    const field = ownerForm.elements.donation_photos;
+    const previews = picker.querySelector('[data-donation-previews]');
+    const status = picker.querySelector('[data-donation-status]');
+    const inputs = [...picker.querySelectorAll('[data-donation-file]')];
+    const limit = Number(picker.dataset.limit);
+    const tokens = JSON.parse(field.value);
+    let uploading = false;
+
+    function render() {
+      field.value = JSON.stringify(tokens);
+      inputs.forEach(input => { input.disabled = uploading || tokens.length >= limit; });
+      previews.replaceChildren();
+      tokens.forEach((token, index) => {
+        const card = document.createElement('div');
+        const photo = document.createElement('img');
+        photo.src = picker.dataset.preview + token;
+        photo.alt = 'Foto bukti ' + (index + 1);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn btn-sm';
+        remove.textContent = 'Lepas foto ' + (index + 1);
+        remove.disabled = uploading;
+        remove.addEventListener('click', () => {
+          tokens.splice(index, 1);
+          status.textContent = '';
+          render();
+          inputs[0].focus();
+        });
+        card.append(photo, remove);
+        previews.append(card);
+      });
+    }
+
+    ownerForm.addEventListener('submit', event => {
+      if (!uploading) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+    inputs.forEach(input => input.addEventListener('change', async () => {
+      const selections = Array.from(input.files);
+      input.value = '';
+      const available = limit - tokens.length;
+      const errors = [];
+      if (selections.length > available) errors.push('Jumlah foto melebihi kapasitas yang tersedia.');
+      uploading = true;
+      render();
+      for (const file of selections.slice(0, available)) {
+        status.textContent = 'Menyiapkan foto…';
+        try {
+          const data = new FormData();
+          data.append('csrf', ownerForm.elements.csrf.value);
+          data.append('photo', await preparePhoto(file));
+          const response = await fetch(picker.dataset.stage, {method: 'POST', body: data});
+          const result = await response.json();
+          if (!response.ok || !/^[a-f0-9]{32}$/.test(result.token)) {
+            throw new Error(result.error || 'Foto belum berhasil diunggah.');
+          }
+          tokens.push(result.token);
+        } catch (error) {
+          errors.push(error instanceof SyntaxError ? 'Foto belum berhasil diunggah.' : error.message);
+        }
+      }
+      uploading = false;
+      status.textContent = errors.length ? [...new Set(errors)].join(' ') : tokens.length + ' foto siap disimpan.';
+      render();
+    }));
+    render();
+  }
+
   const form = document.querySelector('[data-receive], [data-bulk]');
   if (form) {
     const receiving = form.hasAttribute('data-receive');
@@ -169,6 +240,7 @@
       const qty = row.querySelector('[inputmode=decimal]');
       const value = row.querySelector('[data-receive-photo-values]');
       const toggle = row.querySelector('[data-receive-photo-toggle]');
+      if (!toggle) return;
       const label = row.querySelector('[data-receive-photo-label]');
       const panel = row.querySelector('[data-receive-photo-panel]');
       const grid = panel.querySelector('[data-receive-photo-grid]');
@@ -307,9 +379,11 @@
         sourcePanel.hidden = !open;
         sourceToggle.setAttribute('aria-expanded', String(open));
       }
-      showSource(sourcePanel.querySelector('input').value.trim() !== '');
-      sourceToggle.hidden = false;
-      sourceToggle.addEventListener('click', () => showSource(sourcePanel.hidden));
+      if (sourceToggle && sourcePanel) {
+        showSource(sourcePanel.querySelector('input').value.trim() !== '');
+        sourceToggle.hidden = false;
+        sourceToggle.addEventListener('click', () => showSource(sourcePanel.hidden));
+      }
       function updateExpiry() {
         expiry.disabled = undated.checked;
         expiry.required = !undated.checked;
@@ -405,9 +479,10 @@
         row.querySelector('[inputmode=decimal]').value = '1';
         copy.after(row);
       } else {
-        if (receiptDateFormat) {
+        const receivedDate = row.querySelector('[data-received-date]');
+        if (receiptDateFormat && receivedDate) {
           const parts = Object.fromEntries(receiptDateFormat.formatToParts().map(({type, value}) => [type, value]));
-          row.querySelector('[data-received-date]').value = [parts.year, parts.month, parts.day].join('-');
+          receivedDate.value = [parts.year, parts.month, parts.day].join('-');
         }
         rows.appendChild(row);
       }
